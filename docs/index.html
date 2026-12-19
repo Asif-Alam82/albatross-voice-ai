@@ -520,6 +520,7 @@
           <span class="brand-sub">Cox's Bazar · Voice AI Concierge</span>
         </div>
       </a>
+      <button type="button" id="voice-btn" class="status-pill" title="Use the same female voice for Bangla and English">Voice: 2</button>
       <button type="button" id="title-btn" class="status-pill" title="How she addresses the guest (auto-detected, tap to change)">Guest: Sir ♂</button>
       <button type="button" id="soldout-btn" class="status-pill">Rooms: Open</button>
     </header>
@@ -1120,14 +1121,47 @@
           return String(text).replace(/স্যার/g, 'Sir').replace(/ম্যাম/g, "Ma'am").replace(/ম্যাডাম/g, "Ma'am");
         }
 
+        // ===== One voice for both languages (toggle) =====
+        let oneVoice = (() => { try { return localStorage.getItem('albatross_one_voice') === '1'; } catch { return false; } })();
+        const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+        const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+        function numWords(n) {
+          if (n < 20) return ONES[n];
+          if (n < 100) return TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : '');
+          if (n < 1000) return ONES[Math.floor(n / 100)] + ' hundred' + (n % 100 ? ' ' + numWords(n % 100) : '');
+          if (n < 1000000) return numWords(Math.floor(n / 1000)) + ' thousand' + (n % 1000 ? ' ' + numWords(n % 1000) : '');
+          return String(n);
+        }
+        // The Bangla voice would read "25" as "পঁচিশ" — spell numbers in English for English replies
+        function numbersToEnglishWords(text) {
+          return String(text)
+            .replace(/\+?880\s?1\d{9}|\+?\d{11,13}/g, m => m.replace(/\D/g, '').split('').map(d => ONES[+d]).join(' '))
+            .replace(/(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?/g, (m, a, b) => {
+              const n = parseInt(a.replace(/,/g, ''), 10);
+              if (!Number.isFinite(n) || n > 999999) return m;
+              return numWords(n) + (b ? ' point ' + b.split('').map(d => ONES[+d]).join(' ') : '');
+            })
+            .replace(/24\/7|twenty-four\/seven/gi, 'twenty-four seven');
+        }
+
         async function speak(text, lang) {
           text = forSpeech(text);
           audioPlaybackCancelled = false;
+          if (lang !== 'bn' && oneVoice) {
+            // Same female voice for both languages: the Bangla voice reads the English reply
+            setState('speaking', 'Speaking… (tap orb to interrupt)');
+            streamLocale = bnTtsLocale;
+            try {
+              await streamSpeak(splitIntoChunks(numbersToEnglishWords(text), 190));
+              return;
+            } catch {}
+            if (audioPlaybackCancelled) return;
+          }
           if (lang !== 'bn') {
             setState('speaking', 'Speaking… (tap orb to interrupt)');
             streamLocale = enTtsLocale;
             try {
-              if (enTtsLocale || azureReady) {
+              if (enTtsLocale) {
                 await streamSpeak(splitIntoChunks(text, 190));
                 return;
               }
@@ -1787,9 +1821,12 @@
               const p0 = bnPlayers[0], p1 = bnPlayers[1];
               p0.src = guestTitle === 'mam' ? 'greeting_bn_mam.mp3' : 'greeting_bn.mp3';
               p0.playbackRate = 1.05;
-              if (preferredLang === 'auto') { p1.src = guestTitle === 'mam' ? 'greeting_en_mam.mp3' : 'greeting_en.mp3'; try { p1.load(); } catch {} }
+              if (preferredLang === 'auto' && !oneVoice) { p1.src = guestTitle === 'mam' ? 'greeting_en_mam.mp3' : 'greeting_en.mp3'; try { p1.load(); } catch {} }
               await playLoaded(p0);
-              if (preferredLang === 'auto' && !audioPlaybackCancelled) await playLoaded(p1);
+              if (preferredLang === 'auto' && !audioPlaybackCancelled) {
+                if (oneVoice) await speak(welcomeEnTail, 'en');
+                else await playLoaded(p1);
+              }
             } catch {
               await speak(welcomeBn, 'bn');
             }
@@ -1833,6 +1870,15 @@
           } else if (!recognizing) {
             startListening();
           }
+        });
+
+        const voiceBtn = document.getElementById('voice-btn');
+        const showVoiceMode = () => { voiceBtn.textContent = oneVoice ? 'Voice: 1 (same)' : 'Voice: 2'; };
+        showVoiceMode();
+        voiceBtn.addEventListener('click', () => {
+          oneVoice = !oneVoice;
+          try { localStorage.setItem('albatross_one_voice', oneVoice ? '1' : '0'); } catch {}
+          showVoiceMode();
         });
 
         document.getElementById('title-btn').addEventListener('click', () => setGuestTitle(guestTitle === 'mam' ? 'sir' : 'mam'));
