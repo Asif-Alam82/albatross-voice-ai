@@ -849,7 +849,19 @@
           chatFeed.scrollTop = chatFeed.scrollHeight;
         }
 
-        const MAP_DIR_URL = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent("Hotel Albatross Resort, Kolatoli Road, Cox's Bazar");
+        const MAP_DIR_URL = 'https://www.google.com/maps/search/?api=1&query=Albatross+Resort+Kalatali+Road+Cox%27s+Bazar';
+        const FIND_URL = 'https://albatross-resort.vercel.app/find-our-hotel';
+        // Short room descriptions from albatross-resort.vercel.app/rooms
+        const ROOM_DESC = {
+          'Premium VIP Family Suite': ['our flagship family suite, with the most space and the best comfort', 'আমাদের সবচেয়ে বড় আর সবচেয়ে আরামদায়ক ফ্যামিলি স্যুট'],
+          'Premium VIP Couple Suite': ['a high-end retreat for two, with a private lounge', 'দুজনের জন্য প্রাইভেট লাউঞ্জসহ একটি হাই-এন্ড স্যুট'],
+          'Family Deluxe Suite': ['comfortable, budget-friendly space for the family', 'পরিবারের জন্য আরামদায়ক আর বাজেট-ফ্রেন্ডলি স্যুট'],
+          'Couple Deluxe Suite': ['a cosy, great-value room for two', 'দুজনের জন্য আরামদায়ক, দারুণ ভ্যালু রুম'],
+          'Couple Economy Suite': ['our most affordable room for two', 'দুজনের জন্য আমাদের সবচেয়ে সাশ্রয়ী রুম'],
+          'Family Economy Suite': ['a big family suite for up to 8 guests', '৮ জন পর্যন্ত থাকার মতো বড় ফ্যামিলি স্যুট'],
+          'Family Economy Triple Room': ['a value triple room for three', 'তিনজনের জন্য সাশ্রয়ী ট্রিপল রুম']
+        };
+        const descOf = (r, lang) => (ROOM_DESC[r.name] || ['', ''])[lang === 'bn' ? 1 : 0];
 
         function addDirectionsCard(lang) {
           const box = document.createElement('div');
@@ -858,11 +870,11 @@
             ? `<div><strong>📍 অ্যালবাট্রস রিসোর্ট — কলাতলী, নিরিবিলি রেস্টুরেন্টের বিপরীতে</strong></div>
                <div>প্লট ৬৫, ব্লক এ, কলাতলী রোড, সুগন্ধা পয়েন্টের কাছে, কক্সবাজার</div>
                <a class="wa-btn" href="${MAP_DIR_URL}" target="_blank" rel="noreferrer">গুগল ম্যাপে রাস্তা দেখুন →</a>
-               <a class="wa-btn" href="https://www.albatrossresort.com" target="_blank" rel="noreferrer">ওয়েবসাইট দেখুন →</a>`
+               <a class="wa-btn" href="${FIND_URL}" target="_blank" rel="noreferrer">ওয়েবসাইটে রাস্তার গাইড দেখুন →</a>`
             : `<div><strong>📍 Albatross Resort — Kolatoli, opposite Niribili Restaurant</strong></div>
                <div>Plot 65, Block A, Kolatoli Road, near Sugandha Point, Cox's Bazar</div>
                <a class="wa-btn" href="${MAP_DIR_URL}" target="_blank" rel="noreferrer">Get directions on Google Maps →</a>
-               <a class="wa-btn" href="https://www.albatrossresort.com" target="_blank" rel="noreferrer">Visit website →</a>`;
+               <a class="wa-btn" href="${FIND_URL}" target="_blank" rel="noreferrer">Step-by-step guide on our website →</a>`;
           chatFeed.appendChild(box);
           chatFeed.scrollTop = chatFeed.scrollHeight;
         }
@@ -1274,11 +1286,16 @@
               : "Oh, you'll love our food, sir! Our Jhawban Restaurant on the ground floor serves Bangladeshi, Chinese, Indian, and fast food, with room service too. Breakfast is 7 to 10 AM, lunch 1 to 4 PM, and dinner 8 to 11 PM.";
           }
           // 5. Location / Beach / Airport
-          else if (/location|where|address|beach|airport|distance|direction|\bmap\b|\bfar\b|\bdure\b|\bdur\b|durer|kothay|kivabe jabo|kibhabe jabo|kemne jabo|rasta|thikana|kolatoli|kolatli|sugondha|sugandha|niribili|কোথায়|ঠিকানা|বিচ|সমুদ্র|সৈকত|এয়ারপোর্ট|দূর|কীভাবে যাব|কিভাবে যাব|কেমনে যাব|রাস্তা|ম্যাপ|কলাতলী|সুগন্ধা|নিরিবিলি/i.test(lower)) {
+          else if (/location|where|address|beach|airport|distance|direction|get there|reach|how (?:do i|to|can i) (?:get|come|go)|dolphin|ডলফিন|\bmap\b|\bfar\b|\bdure\b|\bdur\b|durer|kothay|kivabe jabo|kibhabe jabo|kemne jabo|rasta|thikana|kolatoli|kolatli|sugondha|sugandha|niribili|কোথায়|ঠিকানা|বিচ|সমুদ্র|সৈকত|এয়ারপোর্ট|দূর|কীভাবে যাব|কিভাবে যাব|কেমনে যাব|রাস্তা|ম্যাপ|কলাতলী|সুগন্ধা|নিরিবিলি/i.test(lower)) {
             showMap = true;
-            reply = lang === 'bn'
-              ? 'জি স্যার, বলছি! আমাদের অ্যালবাট্রস রিসোর্ট কলাতলীতে, নিরিবিলি রেস্টুরেন্টের ঠিক বিপরীতে। বিচ থেকে খুব কাছে স্যার, সুগন্ধা বিচ মাত্র ১০ মিনিটের হাঁটা পথ! কলাতলী রোড ধরে সুগন্ধা পয়েন্টের দিকে এলেই নিরিবিলি রেস্টুরেন্টের উল্টো পাশে আমাদের পেয়ে যাবেন। এয়ারপোর্ট থেকে মাত্র ২.৬ কিলোমিটার। আমি নিচে গুগল ম্যাপের লিংক দিয়ে দিলাম, ট্যাপ করলেই রাস্তা দেখাবে স্যার!'
-              : "Of course, sir! Albatross Resort is in Kolatoli, right opposite Niribili Restaurant. We're very close to the beach, sir, Sugandha Beach is just a 10-minute walk! Come along Kolatoli Road towards Sugandha Point, and you'll find us across from Niribili Restaurant. The airport is only 2.6 kilometers away. I've added a Google Maps link below, just tap it for directions, sir!";
+            const wantsRoute = /kivabe|kibhabe|kemne|kemon kore|direction|rasta|how (?:do i|to|can i) (?:get|reach|come|go)|route|dolphin|ডলফিন|কীভাবে|কিভাবে|কেমনে|কেমন করে|রাস্তা|যাব|আসব/i.test(lower);
+            if (wantsRoute) {
+              reply = lang === 'bn'
+                ? 'জি স্যার, খুব সহজ! কক্সবাজারের ডলফিন মোড় থেকে আমরা মাত্র ১ কিলোমিটার। ডলফিন মোড় থেকে কলাতলী রোড ধরে বিচের দিকে আসবেন। পথে হোটেল ওশান প্যারাডাইস আর সুগন্ধা পয়েন্ট পার হবেন। তারপর ডান পাশে কেএফসি আর পিৎজা হাট পার হয়ে একটু সামনেই, নিরিবিলি রেস্টুরেন্টের ঠিক বিপরীতে আমাদের অ্যালবাট্রস রিসোর্ট। সিএনজি, রিকশা বা টমটমে বললেই নিয়ে আসবে স্যার। নিচে গুগল ম্যাপের লিংক দিলাম!'
+                : "It's very easy, sir! We're only about 1 kilometer from Dolphin Mor, the main landmark in Cox's Bazar. From Dolphin Mor, head along Kalatali Road toward the beach. You'll pass Hotel Ocean Paradise and Sugandha Point. Then continue past KFC and Pizza Hut on your right, and we're just ahead, right opposite Niribili Restaurant. Any CNG, rickshaw, or tomtom driver can bring you, sir. I've added the Google Maps link below!";
+            } else reply = lang === 'bn'
+              ? 'জি স্যার, বলছি! আমাদের অ্যালবাট্রস রিসোর্ট কলাতলীতে, নিরিবিলি রেস্টুরেন্টের ঠিক বিপরীতে। বিচ থেকে খুব কাছে স্যার, সুগন্ধা বিচ মাত্র ১০ মিনিটের হাঁটা পথ! কলাতলী রোড ধরে সুগন্ধা পয়েন্টের দিকে এলেই নিরিবিলি রেস্টুরেন্টের উল্টো পাশে আমাদের পেয়ে যাবেন। ডলফিন মোড় থেকে মাত্র ১ কিলোমিটার, আর এয়ারপোর্ট থেকে ২.৬ কিলোমিটার। আমি নিচে গুগল ম্যাপের লিংক দিয়ে দিলাম, ট্যাপ করলেই রাস্তা দেখাবে স্যার!'
+              : "Of course, sir! Albatross Resort is in Kolatoli, right opposite Niribili Restaurant. We're very close to the beach, sir, Sugandha Beach is just a 10-minute walk! Come along Kolatoli Road towards Sugandha Point, and you'll find us across from Niribili Restaurant. We're about 1 kilometer from Dolphin Mor, and 2.6 kilometers from the airport. I've added a Google Maps link below, just tap it for directions, sir!";
           }
           // 6. Amenities (Wi-Fi, Parking, AC, Lift, Shuttle, Group packages)
           else if (!answeringAc && /wifi|wi-fi|parking|\bac\b|air condition|\blift\b|elevator|shuttle|amenities|facilities|group|corporate|honeymoon|ওয়াইফাই|পার্কিং|এসি|লিফট|সুবিধা|প্যাকেজ/i.test(lower)) {
@@ -1373,8 +1390,8 @@
               askEn = 'Which dates are you planning, sir, and how many guests?';
             }
             if (!reply) reply = lang === 'bn'
-              ? `${acBn}${acBn ? '' : `জি স্যার, ${when ? when + ' ' : ''}আমাদের রুম খালি আছে! `}${draft.guests ? `${toBnDigits(draft.guests)} জনের জন্য ` : 'আপনার জন্য '}আমাদের ${top.nameBn} খুব সুন্দর হবে, ${top.bedsBn}, প্রতি রাত মাত্র ${toBnDigits(top.rate)} টাকা।${alt ? ` আর ${alt.nameBn}ও আছে, প্রতি রাত ${toBnDigits(alt.rate)} টাকা।` : ''} ${askBn}`
-              : `${acEn}${acEn ? '' : `Yes sir, we have rooms available${when ? ' ' + when : ''}! `}${draft.guests ? `For ${draft.guests} guests, ` : ''}I think you'll really love our ${top.name}, with ${top.beds}, for up to ${top.maxGuests} guests, at just ${top.rate.toLocaleString()} taka per night.${alt ? ` We also have the ${alt.name} at ${alt.rate.toLocaleString()} taka per night.` : ''} ${askEn}`;
+              ? `${acBn}${acBn ? '' : `জি স্যার, ${when ? when + ' ' : ''}আমাদের রুম খালি আছে! `}${draft.guests ? `${toBnDigits(draft.guests)} জনের জন্য ` : 'আপনার জন্য '}আমাদের ${top.nameBn} খুব সুন্দর হবে${descOf(top, 'bn') ? ', ' + descOf(top, 'bn') : ''}, ${top.bedsBn}, প্রতি রাত মাত্র ${toBnDigits(top.rate)} টাকা।${alt ? ` আর ${alt.nameBn}ও আছে, প্রতি রাত ${toBnDigits(alt.rate)} টাকা।` : ''} ${askBn}`
+              : `${acEn}${acEn ? '' : `Yes sir, we have rooms available${when ? ' ' + when : ''}! `}${draft.guests ? `For ${draft.guests} guests, ` : ''}I think you'll really love our ${top.name}${descOf(top, 'en') ? ', ' + descOf(top, 'en') : ''}, with ${top.beds}, for up to ${top.maxGuests} guests, at just ${top.rate.toLocaleString()} taka per night.${alt ? ` We also have the ${alt.name} at ${alt.rate.toLocaleString()} taka per night.` : ''} ${askEn}`;
           }
           // 12. General helpful response
           else {
