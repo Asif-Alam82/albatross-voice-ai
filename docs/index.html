@@ -1490,6 +1490,7 @@
           let reply = '';
           let showSuites = null;
           let bookingObj = null;
+          let usedRepeat = false;
           const mood = detectMood(clean);
           if (mood === 'price') draft.budget = true;
           currentEmotion = MOOD_EMOTION[mood] || 'warm';
@@ -1508,7 +1509,7 @@
             reply = lang === 'bn'
               ? 'আমি সত্যিই খুব দুঃখিত স্যার, আপনার এমন অভিজ্ঞতা হয়েছে শুনে আমার খুব খারাপ লাগছে। আপনার কথাটা আমাদের কাছে অনেক গুরুত্বপূর্ণ। দয়া করে এখনই আমাদের ম্যানেজারকে +8801715900807 নম্বরে কল বা হোয়াটসঅ্যাপ করুন, উনি নিজে বিষয়টা দেখবেন স্যার।'
               : "I'm truly sorry, sir. I feel really bad that you had this experience, and your feedback matters a lot to us. Please call or WhatsApp our manager right now at +8801715900807, and he will personally take care of it, sir.";
-          } else if (mood === 'price' && !stay && !guestsAsked && !matched.length) {
+          } else if (mood === 'price' && !stay && !guestsAsked && (!matched.length || matched.length >= ROOMS.length)) {
             const cheap = [...(ROOMS.length ? ROOMS : STATIC_ROOMS)].sort((a, b) => a.rate - b.rate).slice(0, 2);
             showSuites = cheap;
             reply = lang === 'bn'
@@ -1517,17 +1518,49 @@
           }
           else
 
-          // 1. Greetings
-          if (/^(hi|hello|hey|salam|assalamu|good morning|good evening|how are you|হ্যালো|হাই|সালাম|আসসালামু|কেমন আছেন)/i.test(lower) && clean.length < 45) {
+          // 1. Greetings / small talk / listening check / identity
+          if (/^(?:(?:ভাই|হ্যালো|হাই|সালাম|hi|hello|hey)\s+)?(?:hi|hello|hey|salam|assalamu|good morning|good evening|how are you|are you there|can you hear me|who are you|what is your name|হ্যালো|হাই|সালাম|আসসালামু|কেমন আছেন|ভালো আছেন|কি খবর|কী খবর|শুনতে পাচ্ছেন|শুনছেন|আপনি কে|তোমার নাম|আপনার নাম)/i.test(lower) && clean.length < 55) {
+            if (/শুনতে পাচ্ছেন|শুনছেন|are you there|can you hear me/i.test(lower)) {
+              reply = lang === 'bn'
+                ? 'জি স্যার, পরিষ্কার শুনতে পাচ্ছি! বলুন, আমি আপনাকে কীভাবে সাহায্য করতে পারি?'
+                : 'Yes sir, I can hear you clearly! How may I help you?';
+            } else if (/আপনি কে|তোমার নাম|আপনার নাম|who are you|what is your name/i.test(lower)) {
+              reply = lang === 'bn'
+                ? 'জি স্যার, আমি অ্যালবাট্রস রিসোর্টের ভয়েস অ্যাসিস্ট্যান্ট। রুম, ভাড়া, লোকেশন আর বুকিং—সবকিছুতে আপনাকে সাহায্য করতে পারি। বলুন স্যার!'
+                : "I'm the voice concierge for Albatross Resort, sir! I can help you with rooms, prices, directions, and bookings. How may I help you?";
+            } else {
+              reply = lang === 'bn'
+                ? 'আসসালামু আলাইকুম। অ্যালবাট্রস রিসোর্টে স্বাগতম। স্যার, আমি কীভাবে আপনাকে সাহায্য করতে পারি?'
+                : 'Assalamu Alaikum. Welcome to Albatross Resort. Sir, how may I help you?';
+            }
+          }
+          // 1b. Short natural acknowledgements ("ঠিক আছে", "আচ্ছা", "জি বলুন", "ok", "alright")
+          else if (/^(?:ঠিক আছে|আচ্ছা|জি বলুন|বলুন|বুঝতে পারছি|বুঝেছি|ওকে|বেশ|ভালো|ok(?:ay)?|alright|sure|got it|fine|good|nice|জি|হুম আচ্ছা)[\s।.!?]*$/i.test(clean)) {
             reply = lang === 'bn'
-              ? 'আসসালামু আলাইকুম। অ্যালবাট্রস রিসোর্টে স্বাগতম। স্যার, আমি কীভাবে আপনাকে সাহায্য করতে পারি?'
-              : 'Assalamu Alaikum. Welcome to Albatross Resort. Sir, how may I help you?';
+              ? 'জি স্যার! আপনি কোন তারিখে আসবেন বা কী জানতে চান, বলুন—আমি আছি আপনার সাথে!'
+              : "Of course, sir! Just let me know your dates or anything else you'd like to ask—I'm right here!";
           }
           // 2. About Albatross Resort
-          else if (/about|tell me more|what is albatross|resort info|হোটেল সম্পর্কে|রিসোর্ট সম্পর্কে|বিস্তারিত/i.test(lower)) {
+          else if (/about|tell me more|what is albatross|resort info|হোটেল সম্পর্কে|রিসোর্ট সম্পর্কে|বিস্তারিত|হোটেল কেমন|কক্সবাজারে হোটেল/i.test(lower)) {
             reply = lang === 'bn'
               ? `জি স্যার, বলছি! আমাদের অ্যালবাট্রস রিসোর্ট কক্সবাজারের কলাতলী রোডে, সুগন্ধা পয়েন্টের একদম কাছে। সমুদ্র সৈকত মাত্র ১০ মিনিটের হাঁটা পথ স্যার! আমাদের ৬০টি সুন্দর আধুনিক রুম আছে, নিচে ঝাউবন রেস্টুরেন্ট, ২৪ ঘণ্টা রিসেপশন, ফ্রি ওয়াইফাই আর ফ্রি পার্কিং। আপনি এলে সত্যিই খুব ভালো লাগবে স্যার!`
               : `Oh, I'd love to tell you, sir! Albatross Resort is on Kalatali Road, right near Sugandha Point in Cox's Bazar, just a 10-minute walk from the sea beach. We have 60 lovely rooms, our Jhawban Restaurant with room service, 24/7 reception, free Wi-Fi, and free parking. We would be truly happy to welcome you, sir!`;
+          }
+          // 2b. Sea view / Swimming pool / kids / party
+          else if (/sea\s*view|সি\s*ভিউ|সী\s*ভিউ|swimming\s*pool|\bpool\b|সুইমিং\s*পুল|পুল আছে|party|পার্টি/i.test(lower)) {
+            if (/swimming\s*pool|\bpool\b|সুইমিং\s*পুল|পুল আছে/i.test(lower)) {
+              reply = lang === 'bn'
+                ? 'জি স্যার, আমাদের রিসোর্টে সুইমিং পুল নেই, তবে সুগন্ধা বিচ মাত্র ১০ মিনিটের হাঁটা পথ! আর রুমগুলো সব আধুনিক এসি রুম স্যার। কোনো তারিখে আসবেন বলবেন?'
+                : "We don't have a swimming pool on site, sir, though Sugandha Beach is just a 10-minute walk away! And all our rooms are modern AC suites. Which dates are you planning?";
+            } else if (/party|পার্টি/i.test(lower)) {
+              reply = lang === 'bn'
+                ? 'জি স্যার, ফ্যামিলি, কর্পোরেট আর গ্রুপ প্রোগ্রামের জন্য আমাদের বিশেষ প্যাকেজ আছে! বিস্তারিত ব্যবস্থার জন্য রিসেপশনে +8801715900807 নম্বরে কথা বললে ওনারা সুন্দর করে সাজিয়ে দেবেন স্যার।'
+                : "Yes sir, we offer special packages for families, corporate groups, and events! Please call or WhatsApp our reception at +8801715900807 and they'll happily arrange everything for you.";
+            } else {
+              reply = lang === 'bn'
+                ? 'জি স্যার, সুগন্ধা বিচ আমাদের থেকে মাত্র ১০ মিনিটের হাঁটা পথ, আর আমাদের প্রতিটি রুমেই এসি, স্মার্ট টিভি আর ফ্রি ওয়াইফাই আছে! কোন তারিখে আসবেন স্যার, আমি খালি রুম দেখে দিচ্ছি।'
+                : "Sugandha Beach is just a 10-minute walk from us, sir, and every room has AC, Smart TV, and free Wi-Fi! Which dates are you planning so I can check our best available rooms?";
+            }
           }
           // 3. Check-in / Check-out times
           else if (!stay && /check[\s-]?in|check[\s-]?out|timing|চেক[\s-]?ইন|চেক[\s-]?আউট|কয়টায়/i.test(lower)) {
@@ -1603,7 +1636,7 @@
               : `Wonderful choice, sir! Our ${top.name} is available${draft.checkIn ? ' ' + stayLabel('en') : ''} at ${top.rate.toLocaleString()} taka per night. May I have your name and your phone or WhatsApp number, please?`;
           }
           // 11. Room availability / prices / recommendations
-          else if (answeringAc || stay || guestsAsked || /room|suite|availab|price|rate|cost|stay|night|vip|deluxe|couple|family|ache|ase|hobe|tarikh|রুম|স্যুট|খালি|ভাড়া|দাম|কত|থাক|হবে|তারিখ/i.test(lower)) {
+          else if (answeringAc || stay || guestsAsked || /room|suite|availab|price|rate|cost|stay|night|vip|deluxe|couple|family|ache|ase|hobe|tarikh|রুম|স্যুট|খালি|ভাড়া|দাম|কত|থাক|হবে|তারিখ|ফ্যামিলি|পরিবার|রাত|কাপল/i.test(lower)) {
             let list = matched.length ? matched : ROOMS;
             if (draft.acPref === 'nonac' || draft.budget) list = [...list].sort((a, b) => a.rate - b.rate); // budget guest => cheapest first
             if (draft.guests) {
@@ -1656,6 +1689,7 @@
           }
           // 12. Didn't catch / unclear question — politely ask guest to repeat
           else {
+            usedRepeat = true;
             reply = lang === 'bn'
               ? 'স্যার, আবার একটু বলবেন কী জানতে চাচ্ছেন?'
               : 'Sir, can you please repeat?';
@@ -1665,9 +1699,13 @@
           if (!detectGenderCue(clean) && genderFromName(draft.name || (bookingObj && bookingObj.name))) setGuestTitle('mam');
           const moodLine = MOOD_LINES[mood];
           if (moodLine && !(soldOut || !ROOMS.length) && !(mood === 'price' && showSuites && !stay && !guestsAsked && !matched.length)) {
-            const rest = reply.replace(/^(?:জি স্যার, বলছি!|জি স্যার[,!]|Of course, sir!|Yes sir,)\s*/, '');
-            reply = pick(moodLine[lang === 'bn' ? 'bn' : 'en']) + ' ' + rest.charAt(0).toUpperCase() + rest.slice(1);
-          } else if (!mood) {
+            if (usedRepeat) {
+              reply = pick(moodLine[lang === 'bn' ? 'bn' : 'en']) + (lang === 'bn' ? ' স্যার, কোন তারিখে আসবেন আর কতজন থাকবেন বলবেন?' : ' Which dates are you planning, sir, and how many guests?');
+            } else {
+              const rest = reply.replace(/^(?:জি স্যার, বলছি!|জি স্যার[,!]|Of course, sir!|Yes sir,)\s*/, '');
+              reply = pick(moodLine[lang === 'bn' ? 'bn' : 'en']) + ' ' + rest.charAt(0).toUpperCase() + rest.slice(1);
+            }
+          } else if (!mood && !usedRepeat) {
             reply = varyOpening(reply, lang);
           }
           reply = applyTitle(reply);
