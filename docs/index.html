@@ -953,7 +953,7 @@
           // Very short answers ("AC", "ok", "4", "Asif 017...") keep the language of the conversation
           const words = text.replace(/[+\d\s.,!?-]+/g, ' ').trim().split(/\s+/).filter(Boolean);
           if (words.length <= 2 && !/\b(hello|hi|english|please|yes|thanks|thank you)\b/i.test(text)) return lastLang;
-          if (/\b(apnader|apnar|kemon|achen|ache|ase|kono|ajke|kalke|room ache|khali|koto|taka|ami|amra|bhai|vai|dorkar|lagbe|korbo|bhalo|dhonnobad|cox bazar e|thakbo|vara|bhara|rat|din|tarikh|tarik|hobe|theke|jon|porshu|kalke|ajke|asbo|ashbo|dure|kothay|kivabe|jabo|niben|nibo|eta|chara|kharap|chilo|chhilo|birokto|khub|onek|kom|beshi|dam|somossa|shomossa|amar|valo|baccha|bachcha|hafez)\b/i.test(text) && !/\b(room available|book a room|how much|price|check in|hello|please)\b/i.test(text)) {
+          if (/\b(apnader|apnar|agamikal|agamikaal|agami|kemon|achen|ache|ase|kono|ajke|kalke|room ache|khali|koto|taka|ami|amra|bhai|vai|dorkar|lagbe|korbo|bhalo|dhonnobad|cox bazar e|thakbo|vara|bhara|rat|din|tarikh|tarik|hobe|hobena|theke|jon|porshu|kalke|ajke|asbo|ashbo|dure|kothay|kivabe|jabo|niben|nibo|eta|chara|kharap|chilo|chhilo|birokto|khub|onek|kom|beshi|dam|somossa|shomossa|amar|valo|baccha|bachcha|hafez)\b/i.test(text) && !/\b(room available|book a room|how much|price|check in|hello|please)\b/i.test(text)) {
             return 'bn';
           }
           return 'en';
@@ -1283,7 +1283,7 @@
             if (single && +single[1] >= 1 && +single[1] <= 31) checkIn = buildDate(+single[1], month);
             else if (/\b(ajke|aaj|today|tonight)\b|আজ/.test(t)) checkIn = addDays(0);
             else if (/\b(porshu|porsu|day after tomorrow)\b|পরশু/.test(t)) checkIn = addDays(2);
-            else if (/\b(kalke|kal|tomorrow)\b|আগামীকাল|(?<![\u0980-\u09FF])কাল(?!ো)/.test(t)) checkIn = addDays(1);
+            else if (/\b(agamikal|agamikaal|agami\s*kal|agami\s*kaal|kalke|kal|tomorrow)\b|আগামীকাল|আগামী\s*কাল|(?<![\u0980-\u09FF])কাল(?!ো)/.test(t)) checkIn = addDays(1);
             else {
               for (let w = 0; w < 7; w++) {
                 if (WEEKDAYS[w].some(n => (/^[a-z]+$/.test(n) ? new RegExp(`\\b${n}\\b`) : new RegExp(n)).test(t))) {
@@ -1607,8 +1607,8 @@
           else if (soldOut || !ROOMS.length) {
             const when = draft.checkIn ? stayLabel(lang) : '';
             reply = lang === 'bn'
-              ? `দুঃখিত স্যার, কোনো রুম খালি নেই।${when ? ` ${when} আমাদের সব রুম বুকড।` : ''} আমি সত্যিই খুব দুঃখিত স্যার! আপনি চাইলে অন্য কোনো তারিখ বলুন, আমি এখনই চেক করে দিচ্ছি। অথবা আমাদের রিসেপশনে +8801715900807 নম্বরে কল করতে পারেন।`
-              : `Sorry sir, no room available.${when ? ` We are fully booked ${when}.` : ''} I'm truly sorry, sir! If you tell me another date, I'll check it for you right away, or you can call our front desk at +8801715900807.`;
+              ? `Sorry স্যার, ${when ? `${when} ` : ''}রুম হবে না। আমি সত্যিই খুব দুঃখিত স্যার! আপনি চাইলে অন্য কোনো তারিখ বলুন, আমি এখনই চেক করে দিচ্ছি। অথবা আমাদের রিসেপশনে +8801715900807 নম্বরে কল করতে পারেন।`
+              : `Sorry sir, no room available${when ? ` ${when}` : ''}. I'm truly sorry, sir! If you tell me another date, I'll check it for you right away, or you can call our front desk at +8801715900807.`;
             showSuites = [];
           }
           // 9. Complete booking when phone is provided (P0-3: validated + safe fallback)
@@ -1718,8 +1718,8 @@
               // First ask what type of room: AC or Non-AC
               draft.askedAc = true;
               reply = lang === 'bn'
-                ? `জি স্যার, ${when} আমাদের রুম খালি আছে! স্যার, কী ধরনের রুম নিবেন? এসি নাকি নন-এসি?`
-                : `Yes sir, we have rooms available ${when}! What type of room would you like, sir? AC or non-AC?`;
+                ? `জি স্যার, রুম হবে! ${when} আমাদের রুম খালি আছে। স্যার, কী ধরনের রুম নিবেন? এসি নাকি নন-এসি?`
+                : `Yes sir, rooms are available ${when}! What type of room would you like, sir? AC or non-AC?`;
             }
             if (reply) {
               // AC question or unverified-date message already prepared
@@ -1737,13 +1737,13 @@
               askBn = 'স্যার, কোন তারিখে আসবেন, আর কতজন থাকবেন?';
               askEn = 'Which dates are you planning, sir, and how many guests?';
             }
-            const soBn = requestedSoldOut ? `দুঃখিত স্যার, ${when ? when + ' ' : ''}আমাদের ${requestedSoldOut.map(r => r.nameBn).join(' আর ')} খালি নেই। তবে অন্য রুম খালি আছে স্যার! ` : '';
+            const soBn = requestedSoldOut ? `Sorry স্যার, ${when ? when + ' ' : ''}আমাদের ${requestedSoldOut.map(r => r.nameBn).join(' আর ')} রুম হবে না। তবে অন্য রুম হবে স্যার! ` : '';
             const soEn = requestedSoldOut ? `Sorry sir, our ${requestedSoldOut.map(r => r.name).join(' and ')} is not available${when ? ' ' + when : ''}. But we do have other rooms! ` : '';
             if (soBn && !reply) reply = lang === 'bn'
               ? `${soBn}${draft.guests ? `${toBnDigits(draft.guests)} জনের জন্য ` : 'আপনার জন্য '}আমাদের ${top.nameBn} খুব সুন্দর হবে, প্রতি রাত ${toBnDigits(top.rate)} টাকা।${alt ? ` আর ${alt.nameBn}ও আছে, প্রতি রাত ${toBnDigits(alt.rate)} টাকা।` : ''} ${askBn}`
               : `${soEn}${draft.guests ? `For ${draft.guests} guests, ` : ''}I'd suggest our ${top.name} at ${top.rate.toLocaleString()} taka per night.${alt ? ` We also have the ${alt.name} at ${alt.rate.toLocaleString()} taka per night.` : ''} ${askEn}`;
             if (!reply) reply = lang === 'bn'
-              ? `${acBn}${acBn ? '' : `জি স্যার, ${when ? when + ' ' : ''}আমাদের রুম খালি আছে! `}${draft.guests ? `${toBnDigits(draft.guests)} জনের জন্য ` : 'আপনার জন্য '}আমাদের ${top.nameBn} খুব সুন্দর হবে${descOf(top, 'bn') ? ', ' + descOf(top, 'bn') : ''}, ${top.bedsBn}, প্রতি রাত মাত্র ${toBnDigits(top.rate)} টাকা।${alt ? ` আর ${alt.nameBn}ও আছে, প্রতি রাত ${toBnDigits(alt.rate)} টাকা।` : ''} ${askBn}`
+              ? `${acBn}${acBn ? '' : `জি স্যার, রুম হবে! ${when ? when + ' ' : ''}আমাদের রুম খালি আছে। `}${draft.guests ? `${toBnDigits(draft.guests)} জনের জন্য ` : 'আপনার জন্য '}আমাদের ${top.nameBn} খুব সুন্দর হবে${descOf(top, 'bn') ? ', ' + descOf(top, 'bn') : ''}, ${top.bedsBn}, প্রতি রাত মাত্র ${toBnDigits(top.rate)} টাকা।${alt ? ` আর ${alt.nameBn}ও আছে, প্রতি রাত ${toBnDigits(alt.rate)} টাকা।` : ''} ${askBn}`
               : `${acEn}${acEn ? '' : `Yes sir, we have rooms available${when ? ' ' + when : ''}! `}${draft.guests ? `For ${draft.guests} guests, ` : ''}I think you'll really love our ${top.name}${descOf(top, 'en') ? ', ' + descOf(top, 'en') : ''}, ${/bed/i.test(top.beds) ? `with ${top.beds}, ` : ''}${/guests/i.test(descOf(top, 'en') || '') ? '' : `for up to ${top.maxGuests} guests, `}at just ${top.rate.toLocaleString()} taka per night.${alt ? ` We also have the ${alt.name} at ${alt.rate.toLocaleString()} taka per night.` : ''} ${askEn}`;
           }
           // 12. Didn't catch / unclear question — politely ask guest to repeat
