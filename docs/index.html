@@ -1046,6 +1046,14 @@
           return new Promise((resolve, reject) => {
             if (audioPlaybackCancelled) return resolve();
             currentAudioResolve = resolve;
+            let resumeTries = 0;
+            player.onpause = () => {
+              // Android may pause media for a moment when the mic opens — resume unless we stopped on purpose
+              if (!audioPlaybackCancelled && !player.ended && resumeTries < 3 && currentAudioResolve === resolve) {
+                resumeTries++;
+                setTimeout(() => { if (!audioPlaybackCancelled && player.paused && !player.ended) player.play().catch(() => {}); }, 250);
+              }
+            };
             player.onended = () => { currentAudioResolve = null; resolve(); };
             player.onerror = () => reject(new Error('bn-audio-error'));
             player.playbackRate = currentRate();
@@ -1106,7 +1114,13 @@
         }
 
         // Reliable Android Chrome TTS: uses real Bangladeshi Bengali MP3 female voice so it works even without Android Bengali TTS packs
+        // Bangla voices read "স্যার" like "shar" — write the English word so she clearly says "Sir" / "Ma'am"
+        function forSpeech(text) {
+          return String(text).replace(/স্যার/g, 'Sir').replace(/ম্যাম/g, "Ma'am").replace(/ম্যাডাম/g, "Ma'am");
+        }
+
         async function speak(text, lang) {
+          text = forSpeech(text);
           audioPlaybackCancelled = false;
           if (lang !== 'bn') {
             setState('speaking', 'Speaking… (tap orb to interrupt)');
@@ -1533,11 +1547,15 @@
           if (bookingObj) addBookingCard(bookingObj);
           if (showMap) addDirectionsCard(lang);
 
+          // Barge-in: keep the mic open while she talks, so the guest can interrupt anytime
+          armBargeIn(reply);
           await speak(reply, lang);
+          bargeInActive = false;
           isProcessingSpeech = false;
 
-          // Short 200ms handoff after TTS so Android releases audio focus before the mic opens
-          if (callActive) {
+          if (callActive && recognizing) {
+            setState('listening', lang === 'bn' ? applyTitle('শুনছি… বলুন স্যার') : applyTitle('Listening… go ahead, sir'));
+          } else if (callActive) {
             listenRetryTimer = setTimeout(() => {
               if (callActive && !isProcessingSpeech) startListening();
             }, 200);
@@ -1572,6 +1590,7 @@
           sessionText = '';
           turnStartedAt = 0;
           if (!text || isProcessingSpeech || !callActive) return;
+          echoRef = '';
           processUserText(text);
         }
 
@@ -1582,15 +1601,48 @@
           silenceTimer = setTimeout(finalizeTurn, elapsed > MAX_TURN_MS ? 300 : SILENCE_MS);
         }
 
+        // ===== Barge-in: guest speaks => she stops immediately, listens, then answers the new question =====
+        let bargeInEnabled = true;
+        let bargeInActive = false;   // true while she is speaking with the mic open
+        let echoRef = '';            // what she is saying (to ignore her own voice coming back into the mic)
+
+        const normWords = (t) => toAsciiDigits(String(t).toLowerCase())
+          .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+          .split(/\s+/).filter(w => w.length > 1);
+
+        function isEcho(text) {
+          const words = normWords(text);
+          if (!words.length) return true;
+          const ref = new Set(normWords(echoRef));
+          const hits = words.filter(w => ref.has(w)).length;
+          return hits / words.length >= 0.5;
+        }
+
+        function armBargeIn(replyText) {
+          echoRef = replyText || '';
+          if (!bargeInEnabled || !callActive || !SpeechRecognition) return;
+          bargeInActive = true;
+          if (!recognizing) startListening();
+        }
+
+        function triggerBargeIn() {
+          if (!bargeInActive) return;
+          bargeInActive = false;
+          stopSpeaking();           // she stops talking right away
+          setState('listening', lastLang === 'bn' ? applyTitle('জি স্যার, শুনছি…') : applyTitle('Yes sir, I\'m listening…'));
+        }
+
         function startListening() {
           if (!SpeechRecognition) {
             setState('idle', 'Speech recognition not supported — type below');
             return;
           }
-          if (recognizing || isProcessingSpeech || !callActive) return;
+          if (recognizing || !callActive) return;
+          if (isProcessingSpeech && !bargeInActive) return;
 
           clearTimeout(listenRetryTimer);
           sessionText = '';
+          const spokenDuringTts = []; // per result index: did it start while she was talking?
 
           const rec = new SpeechRecognition();
           recognition = rec;
@@ -1602,7 +1654,7 @@
 
           rec.onstart = () => {
             recognizing = true;
-            if (pendingSpeech) return; // still mid-sentence, keep current status
+            if (pendingSpeech || bargeInActive) return; // mid-sentence or she is talking: keep current status
             const hint =
               preferredLang === 'en-US'
                 ? 'Listening (English)… take your time, sir'
@@ -1616,12 +1668,21 @@
             if (recognition !== rec) return;
             let finals = '';
             let interim = '';
+            let realDuringTts = false;
             for (let i = 0; i < e.results.length; i++) {
               const t = e.results[i][0].transcript;
+              if (spokenDuringTts[i] === undefined) spokenDuringTts[i] = bargeInActive;
+              // Ignore her own voice leaking from the speaker into the mic
+              if (spokenDuringTts[i] && isEcho(t)) continue;
+              if (spokenDuringTts[i] && bargeInActive && t.trim().length >= 3) realDuringTts = true;
               if (e.results[i].isFinal) finals = joinSpeech(finals, t);
               else interim += t;
             }
-            sessionText = joinSpeech(finals, interim);
+            const newText = joinSpeech(finals, interim);
+            if (!newText) return; // only echo so far
+            if (realDuringTts) triggerBargeIn();
+            if (bargeInActive) return; // still her turn (nothing real heard yet)
+            sessionText = newText;
             const shown = joinSpeech(pendingSpeech, sessionText);
             if (shown) liveStatus.textContent = `Heard: "${shown}"`;
             // Every new word resets the timer, so she never cuts the guest off
@@ -1649,9 +1710,9 @@
               pendingSpeech = joinSpeech(pendingSpeech, sessionText);
               sessionText = '';
             }
-            if (callActive && !isProcessingSpeech) {
+            if (callActive && (!isProcessingSpeech || bargeInActive)) {
               listenRetryTimer = setTimeout(() => {
-                if (callActive && !isProcessingSpeech) startListening();
+                if (callActive && (!isProcessingSpeech || bargeInActive)) startListening();
               }, pendingSpeech ? 80 : 250);
             }
           };
@@ -1705,6 +1766,8 @@
           const welcomeEnTail = applyTitle('Welcome sir. You can speak in Bangla or English.');
           const welcomeEn = applyTitle('Assalamu Alaikum. Welcome to Albatross Resort. Sir, how may I help you?');
           audioPlaybackCancelled = false;
+          // Guest can interrupt the greeting too
+          armBargeIn(preferredLang === 'en-US' ? welcomeEn : welcomeBn + ' ' + welcomeEnTail);
           if (preferredLang === 'en-US') {
             if (!chatFeed.children.length) addMsg('assistant', welcomeEn, 'en');
             await speak(welcomeEn, 'en');
@@ -1730,15 +1793,19 @@
               await speak(welcomeBn, 'bn');
             }
           }
+          bargeInActive = false;
           isProcessingSpeech = false;
-          if (callActive) {
+          if (callActive && !recognizing) {
             listenRetryTimer = setTimeout(() => startListening(), 200);
+          } else if (callActive) {
+            setState('listening', applyTitle('শুনছি… বলুন স্যার'));
           }
         }
 
         function endCall() {
           callActive = false;
           isProcessingSpeech = false;
+          bargeInActive = false;
           startBtn.classList.remove('active');
           startBtn.textContent = 'Start Voice Call';
           stopSpeaking();
