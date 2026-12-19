@@ -1694,7 +1694,7 @@
         }
 
         // ===== Patient listening: waits until the guest has fully finished speaking =====
-        const SILENCE_MS = 2300;      // guest must be silent this long before she answers
+        const SILENCE_MS = 1400;      // guest must be silent this long before she answers
         const MAX_TURN_MS = 25000;    // safety cap for one very long answer
         let pendingSpeech = '';       // text carried across Android mic restarts
         let sessionText = '';         // text heard in the current recognition session
@@ -1803,7 +1803,7 @@
               if (spokenDuringTts[i] === undefined) spokenDuringTts[i] = bargeInActive;
               // Ignore her own voice leaking from the speaker into the mic
               if (spokenDuringTts[i] && isEcho(t)) continue;
-              if (spokenDuringTts[i] && bargeInActive && t.trim().length >= 3) realDuringTts = true;
+              if (spokenDuringTts[i] && bargeInActive && t.trim().length >= 2) realDuringTts = true;
               if (e.results[i].isFinal) finals = joinSpeech(finals, t);
               else interim += t;
             }
@@ -1885,7 +1885,380 @@
           } catch {}
         }
 
+        // ===== Gemini Live API: real-time human emotional voice + instant barge-in =====
+        const DEFAULT_LIVE_TOKEN_URL = 'https://albatross-voice-ai.vercel.app/api/live-token';
+        (() => {
+          try {
+            const p = new URLSearchParams(location.search).get('live');
+            if (p) localStorage.setItem('albatross_live', p);
+          } catch {}
+        })();
+        const LIVE_TOKEN_URL = (() => {
+          try { return localStorage.getItem('albatross_live') || DEFAULT_LIVE_TOKEN_URL; }
+          catch { return DEFAULT_LIVE_TOKEN_URL; }
+        })();
+
+        let liveReady = false;
+        let liveActive = false;
+        let liveWs = null;
+        let liveStream = null;
+        let liveInCtx = null;
+        let liveOutCtx = null;
+        let liveProc = null;
+        let liveSources = [];
+        let liveNextTime = 0;
+        let liveSpeaking = false;
+        let liveInBuf = '';
+        let liveOutBuf = '';
+        let liveLoudFrames = 0;
+
+        fetch(`${LIVE_TOKEN_URL}?health=1`, { cache: 'no-store' })
+          .then(r => (r.ok ? r.json() : null))
+          .then(j => {
+            liveReady = !!(j && j.ok);
+            if (liveReady) console.log('Gemini Live ready:', j.model, j.voice);
+          })
+          .catch(() => { liveReady = false; });
+
+        function int16ToBase64(int16) {
+          const bytes = new Uint8Array(int16.buffer, int16.byteOffset, int16.byteLength);
+          let bin = '';
+          const step = 0x8000;
+          for (let i = 0; i < bytes.length; i += step) {
+            bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+          }
+          return btoa(bin);
+        }
+
+        function base64ToFloat32(b64) {
+          const bin = atob(b64);
+          const len = bin.length;
+          const bytes = new Uint8Array(len);
+          for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+          const int16 = new Int16Array(bytes.buffer);
+          const out = new Float32Array(int16.length);
+          for (let i = 0; i < int16.length; i++) out[i] = int16[i] / 32768;
+          return out;
+        }
+
+        function downsampleTo16k(float32, srcRate) {
+          if (srcRate === 16000) {
+            const out = new Int16Array(float32.length);
+            for (let i = 0; i < float32.length; i++) {
+              const s = Math.max(-1, Math.min(1, float32[i]));
+              out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+            }
+            return out;
+          }
+          const ratio = srcRate / 16000;
+          const newLen = Math.round(float32.length / ratio);
+          const out = new Int16Array(newLen);
+          for (let i = 0; i < newLen; i++) {
+            const idx = Math.floor(i * ratio);
+            const s = Math.max(-1, Math.min(1, float32[idx] || 0));
+            out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+          }
+          return out;
+        }
+
+        function stopAllLiveAudio() {
+          for (const src of liveSources) {
+            try { src.stop(0); } catch {}
+            try { src.disconnect(); } catch {}
+          }
+          liveSources = [];
+          liveNextTime = 0;
+          liveSpeaking = false;
+        }
+
+        function playLivePcm24k(b64) {
+          if (!liveOutCtx || !liveActive) return;
+          if (liveOutCtx.state === 'suspended') liveOutCtx.resume().catch(() => {});
+          const samples = base64ToFloat32(b64);
+          if (!samples.length) return;
+          const buf = liveOutCtx.createBuffer(1, samples.length, 24000);
+          buf.getChannelData(0).set(samples);
+          const src = liveOutCtx.createBufferSource();
+          src.buffer = buf;
+          src.connect(liveOutCtx.destination);
+          const now = liveOutCtx.currentTime;
+          if (liveNextTime < now + 0.03) liveNextTime = now + 0.03;
+          src.start(liveNextTime);
+          liveNextTime += buf.duration;
+          liveSources.push(src);
+          liveSpeaking = true;
+          setState('speaking', lastLang === 'bn' ? 'কথা বলছে… (কথা বললেই থামবে)' : 'Speaking… (just speak to interrupt)');
+          src.onended = () => {
+            liveSources = liveSources.filter(s => s !== src);
+            if (!liveSources.length && liveActive) {
+              liveSpeaking = false;
+              setState('listening', lastLang === 'bn' ? applyTitle('শুনছি… বলুন স্যার') : applyTitle('Listening… go ahead, sir'));
+            }
+          };
+        }
+
+        function flushLiveTranscripts() {
+          const u = liveInBuf.trim();
+          const a = liveOutBuf.trim();
+          if (u) {
+            lastLang = detectLang(u);
+            addMsg('user', u, lastLang);
+          }
+          if (a) {
+            const aLang = /[\u0980-\u09FF]/.test(a) ? 'bn' : 'en';
+            addMsg('assistant', a, aLang);
+          }
+          liveInBuf = '';
+          liveOutBuf = '';
+        }
+
+        function sendLiveText(text) {
+          if (!liveWs || liveWs.readyState !== 1 || !text.trim()) return false;
+          stopAllLiveAudio();
+          addMsg('user', text.trim(), detectLang(text));
+          liveWs.send(JSON.stringify({ realtimeInput: { text: text.trim() } }));
+          return true;
+        }
+
+        async function handleLiveToolCall(toolCall) {
+          const calls = toolCall.functionCalls || [];
+          const responses = [];
+          for (const fc of calls) {
+            const args = fc.args || {};
+            let result = {};
+            try {
+              if (fc.name === 'check_availability') {
+                const checkIn = args.checkIn ? new Date(args.checkIn + 'T00:00:00') : null;
+                const checkOut = args.checkOut ? new Date(args.checkOut + 'T00:00:00') : (checkIn ? new Date(checkIn.getTime() + 86400000) : null);
+                const guests = args.guests ? Number(args.guests) : 2;
+                await fetchLivePortalRooms(guests, checkIn, checkOut);
+                if (soldOut || !ROOMS.length) {
+                  result = { available: false, message: 'Fully booked for those dates. Say exact sold-out phrase.' };
+                  addSuitesCard([]);
+                } else {
+                  let list = [...ROOMS];
+                  if (args.preferBudget) list.sort((a, b) => a.rate - b.rate);
+                  const fit = list.filter(r => r.maxGuests >= guests);
+                  if (fit.length) list = fit;
+                  addSuitesCard(list);
+                  result = {
+                    available: true,
+                    rooms: list.slice(0, 5).map(r => ({ slug: r.slug, name: r.name, nameBn: r.nameBn, rateBdt: r.rate, maxGuests: r.maxGuests, beds: r.beds, available: r.available }))
+                  };
+                }
+              } else if (fc.name === 'show_directions') {
+                addDirectionsCard(args.lang === 'en' ? 'en' : 'bn');
+                result = { shown: true, address: 'Plot 65, Block A, Kolatoli Road, opposite Niribili Restaurant, Cox\'s Bazar' };
+              } else if (fc.name === 'create_booking') {
+                const chosen = (ROOMS.length ? ROOMS : STATIC_ROOMS).find(r => r.slug === args.roomSlug) || (ROOMS[0] || STATIC_ROOMS[0]);
+                const id = 'ALB-' + Math.random().toString(36).slice(2, 7).toUpperCase();
+                const waText = encodeURIComponent(
+                  `Assalamu Alaikum Albatross Resort!\nBooking Request ${id}\nGuest: ${args.guestName}\nPhone: ${args.phone}\nRoom: ${chosen.name}\nRate: BDT ${chosen.rate}/night${args.checkIn ? `\nDates: ${args.checkIn}${args.checkOut ? ' to ' + args.checkOut : ''}` : ''}${args.guests ? `\nGuests: ${args.guests}` : ''}`
+                );
+                const bookingObj = {
+                  id,
+                  room: chosen,
+                  name: args.guestName,
+                  phone: args.phone,
+                  waUrl: `https://wa.me/${HOTEL.whatsapp}?text=${waText}`
+                };
+                addBookingCard(bookingObj);
+                result = { bookingId: id, room: chosen.name, rateBdt: chosen.rate, whatsappButtonShown: true };
+              }
+            } catch (err) {
+              result = { error: String(err.message || err) };
+            }
+            responses.push({ id: fc.id, name: fc.name, response: result });
+          }
+          if (liveWs && liveWs.readyState === 1) {
+            liveWs.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+          }
+        }
+
+        function stopGeminiLiveCall() {
+          liveActive = false;
+          stopAllLiveAudio();
+          liveInBuf = '';
+          liveOutBuf = '';
+          liveLoudFrames = 0;
+          if (liveProc) {
+            try { liveProc.disconnect(); } catch {}
+            liveProc.onaudioprocess = null;
+            liveProc = null;
+          }
+          if (liveStream) {
+            try { liveStream.getTracks().forEach(t => t.stop()); } catch {}
+            liveStream = null;
+          }
+          if (liveInCtx) {
+            try { liveInCtx.close(); } catch {}
+            liveInCtx = null;
+          }
+          if (liveOutCtx) {
+            try { liveOutCtx.close(); } catch {}
+            liveOutCtx = null;
+          }
+          if (liveWs) {
+            try { liveWs.close(); } catch {}
+            liveWs = null;
+          }
+        }
+
+        async function startGeminiLiveCall() {
+          callActive = true;
+          liveActive = true;
+          startBtn.classList.add('active');
+          startBtn.textContent = 'End Voice Call';
+          setState('listening', 'Connecting real-time human voice…');
+
+          const tr = await fetch(LIVE_TOKEN_URL, { method: 'POST', cache: 'no-store' });
+          if (!tr.ok) throw new Error('token-' + tr.status);
+          const { token } = await tr.json();
+          if (!token) throw new Error('no-token');
+
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          liveOutCtx = new AudioCtx({ sampleRate: 24000 });
+          if (liveOutCtx.state === 'suspended') await liveOutCtx.resume().catch(() => {});
+
+          liveStream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+          });
+
+          const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?access_token=${encodeURIComponent(token)}`;
+          const ws = new WebSocket(wsUrl);
+          liveWs = ws;
+
+          ws.onopen = () => {
+            if (!liveActive || liveWs !== ws) return;
+            // Send minimal setup frame (full config is locked inside the ephemeral token)
+            ws.send(JSON.stringify({ setup: {} }));
+          };
+
+          ws.onmessage = async (ev) => {
+            if (!liveActive || liveWs !== ws) return;
+            let msg;
+            try {
+              const raw = typeof ev.data === 'string' ? ev.data : await ev.data.text();
+              msg = JSON.parse(raw);
+            } catch { return; }
+
+            if (msg.setupComplete) {
+              // Start streaming mic audio at 16 kHz PCM
+              try {
+                liveInCtx = new AudioCtx();
+                if (liveInCtx.state === 'suspended') await liveInCtx.resume().catch(() => {});
+                const src = liveInCtx.createMediaStreamSource(liveStream);
+                liveProc = liveInCtx.createScriptProcessor(4096, 1, 1);
+                liveProc.onaudioprocess = (e) => {
+                  if (!liveActive || !liveWs || liveWs.readyState !== 1) return;
+                  const input = e.inputBuffer.getChannelData(0);
+                  // Client-side fast barge-in: if guest clearly speaks over her, mute immediately
+                  if (liveSpeaking) {
+                    let sum = 0;
+                    for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+                    const rms = Math.sqrt(sum / input.length);
+                    if (rms > 0.055) {
+                      liveLoudFrames++;
+                      if (liveLoudFrames >= 2) {
+                        stopAllLiveAudio();
+                        liveLoudFrames = 0;
+                        setState('listening', lastLang === 'bn' ? applyTitle('জি স্যার, শুনছি…') : applyTitle('Yes sir, I\'m listening…'));
+                      }
+                    } else {
+                      liveLoudFrames = 0;
+                    }
+                  } else {
+                    liveLoudFrames = 0;
+                  }
+                  const pcm = downsampleTo16k(input, liveInCtx.sampleRate);
+                  ws.send(JSON.stringify({
+                    realtimeInput: { audio: { data: int16ToBase64(pcm), mimeType: 'audio/pcm;rate=16000' } }
+                  }));
+                };
+                src.connect(liveProc);
+                liveProc.connect(liveInCtx.destination);
+              } catch (err) {
+                console.warn('Mic stream failed:', err);
+              }
+
+              // Greeting first on every single call
+              const greetPrompt = preferredLang === 'en-US'
+                ? 'A guest just joined the call. Greet them warmly right now in English: "Assalamu Alaikum. Welcome to Albatross Resort. Sir, how may I help you?"'
+                : 'A guest just joined the call. Greet them warmly right now in Bangla: "আসসালামু আলাইকুম! অ্যালবাট্রস রিসোর্টে আপনাকে আন্তরিক স্বাগতম। স্যার, বলুন, আমি আপনাকে কীভাবে সাহায্য করতে পারি?"';
+              ws.send(JSON.stringify({ realtimeInput: { text: greetPrompt } }));
+              setState('listening', preferredLang === 'en-US' ? 'Connected · Listening…' : 'সংযুক্ত · শুনছি…');
+              return;
+            }
+
+            if (msg.toolCall) {
+              handleLiveToolCall(msg.toolCall);
+              return;
+            }
+
+            const sc = msg.serverContent;
+            if (!sc) return;
+
+            if (sc.interrupted) {
+              stopAllLiveAudio();
+              flushLiveTranscripts();
+              setState('listening', lastLang === 'bn' ? applyTitle('জি স্যার, শুনছি…') : applyTitle('Yes sir, I\'m listening…'));
+              return;
+            }
+
+            if (sc.inputTranscription && sc.inputTranscription.text) {
+              liveInBuf += sc.inputTranscription.text;
+            }
+            if (sc.outputTranscription && sc.outputTranscription.text) {
+              liveOutBuf += sc.outputTranscription.text;
+            }
+
+            const parts = sc.modelTurn && sc.modelTurn.parts;
+            if (parts) {
+              for (const part of parts) {
+                if (part.inlineData && part.inlineData.data && String(part.inlineData.mimeType || '').startsWith('audio/pcm')) {
+                  playLivePcm24k(part.inlineData.data);
+                }
+              }
+            }
+
+            if (sc.turnComplete) {
+              flushLiveTranscripts();
+              if (!liveSources.length && liveActive) {
+                liveSpeaking = false;
+                setState('listening', lastLang === 'bn' ? applyTitle('শুনছি… বলুন স্যার') : applyTitle('Listening… go ahead, sir'));
+              }
+            }
+          };
+
+          ws.onerror = () => {
+            if (!liveActive) return;
+            stopGeminiLiveCall();
+            callActive = false;
+            startBtn.classList.remove('active');
+            startBtn.textContent = 'Start Voice Call';
+            setState('idle', 'Live voice connection error — tap to retry');
+          };
+
+          ws.onclose = () => {
+            if (!liveActive) return;
+            stopGeminiLiveCall();
+            callActive = false;
+            startBtn.classList.remove('active');
+            startBtn.textContent = 'Start Voice Call';
+            setState('idle', 'Call ended · Tap Start Voice Call anytime');
+          };
+        }
+
         async function startCall() {
+          if (liveReady) {
+            try {
+              await startGeminiLiveCall();
+              return;
+            } catch (err) {
+              console.warn('Gemini Live unavailable, falling back:', err);
+              stopGeminiLiveCall();
+            }
+          }
           currentEmotion = 'warm';
           unlockBengaliAudio();
           callActive = true;
@@ -1899,7 +2272,7 @@
           // Guest can interrupt the greeting too — but open the mic only after the greeting has clearly started
           const greetEcho = preferredLang === 'en-US' ? welcomeEn : welcomeBn + ' ' + welcomeEnTail;
           echoRef = greetEcho;
-          const greetBargeTimer = setTimeout(() => { if (callActive && isProcessingSpeech) armBargeIn(greetEcho); }, 1500);
+          const greetBargeTimer = setTimeout(() => { if (callActive && isProcessingSpeech) armBargeIn(greetEcho); }, 1000);
           if (preferredLang === 'en-US') {
             addMsg('assistant', welcomeEn, 'en');
             await speak(welcomeEn, 'en');
@@ -1940,6 +2313,7 @@
         }
 
         function endCall() {
+          if (liveActive) stopGeminiLiveCall();
           callActive = false;
           isProcessingSpeech = false;
           bargeInActive = false;
@@ -1953,6 +2327,11 @@
 
         startBtn.addEventListener('click', () => (callActive ? endCall() : startCall()));
         talkNowBtn.addEventListener('click', () => {
+          if (liveActive) {
+            stopAllLiveAudio();
+            setState('listening', lastLang === 'bn' ? applyTitle('জি স্যার, শুনছি…') : applyTitle('Yes sir, I\'m listening…'));
+            return;
+          }
           unlockBengaliAudio();
           stopSpeaking();
           isProcessingSpeech = false;
@@ -1962,11 +2341,14 @@
         orbTrigger.addEventListener('click', () => {
           unlockBengaliAudio();
           if (!callActive) startCall();
-          else if (orbState === 'speaking') {
+          else if (liveActive && liveSpeaking) {
+            stopAllLiveAudio();
+            setState('listening', lastLang === 'bn' ? applyTitle('জি স্যার, শুনছি…') : applyTitle('Yes sir, I\'m listening…'));
+          } else if (orbState === 'speaking') {
             stopSpeaking();
             isProcessingSpeech = false;
             listenRetryTimer = setTimeout(() => startListening(), 250);
-          } else if (!recognizing) {
+          } else if (!recognizing && !liveActive) {
             startListening();
           }
         });
@@ -2002,17 +2384,20 @@
 
         document.querySelectorAll('.chip').forEach(c => {
           c.addEventListener('click', () => {
+            const q = c.getAttribute('data-q');
+            if (liveActive && sendLiveText(q)) return;
             unlockBengaliAudio();
-            processUserText(c.getAttribute('data-q'));
+            processUserText(q);
           });
         });
 
         chatForm.addEventListener('submit', (e) => {
           e.preventDefault();
-          unlockBengaliAudio();
           const val = chatInput.value.trim();
           if (!val) return;
           chatInput.value = '';
+          if (liveActive && sendLiveText(val)) return;
+          unlockBengaliAudio();
           processUserText(val);
         });
 
