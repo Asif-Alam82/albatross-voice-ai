@@ -43,64 +43,109 @@ export const HOTEL_INFO = {
 
 const DEFAULT_ROOMS = [
   {
-    id: 'premium-vip-family',
-    name: 'Premium VIP Family Suite',
-    nameBn: 'প্রিমিয়াম ভিআইপি ফ্যামিলি স্যুট',
-    tier: 'Premium VIP',
-    beds: '2 large beds',
-    bedsBn: '২টি বড় বেড',
-    maxGuests: 4,
-    rateBdt: 7500,
-    totalUnits: 8,
-    availableUnits: 3,
-    description: 'Our flagship family suite — the most space and best comfort near Sugandha Point.',
-    descriptionBn: 'আমাদের ফ্ল্যাগশিপ ফ্যামিলি স্যুট — পরিবারের জন্য সবচেয়ে প্রশস্ত ও আরামদায়ক রুম।',
-    amenities: ['Air conditioning', 'Ensuite bathroom', 'Smart TV', 'Free Wi-Fi', 'Private balcony']
-  },
-  {
-    id: 'premium-vip-couple',
+    id: 'single',
     name: 'Premium VIP Couple Suite',
     nameBn: 'প্রিমিয়াম ভিআইপি কাপল স্যুট',
     tier: 'Premium VIP',
     beds: '1 king bed',
     bedsBn: '১টি কিং বেড',
     maxGuests: 2,
-    rateBdt: 6000,
+    rateBdt: 5000,
     totalUnits: 10,
     availableUnits: 4,
-    description: 'A high-end retreat for two, featuring a private lounge and coastal warmth.',
+    description: 'High-end coastal retreat for two with a private lounge.',
     descriptionBn: 'দম্পতিদের জন্য প্রাইভেট লাউঞ্জসহ বিলাসবহুল রুম।',
     amenities: ['Air conditioning', 'Ensuite bathroom', 'Private lounge', 'Smart TV', 'Free Wi-Fi']
   },
   {
-    id: 'family-deluxe',
-    name: 'Family Deluxe Suite',
-    nameBn: 'ফ্যামিলি ডিলাক্স স্যুট',
-    tier: 'Deluxe',
-    beds: '2 beds',
-    bedsBn: '২টি বেড',
+    id: 'double',
+    name: 'Premium VIP Family Suite',
+    nameBn: 'প্রিমিয়াম ভিআইপি ফ্যামিলি স্যুট',
+    tier: 'Premium VIP',
+    beds: '2 large beds',
+    bedsBn: '২টি বড় বেড',
     maxGuests: 4,
-    rateBdt: 4800,
-    totalUnits: 18,
-    availableUnits: 5,
-    description: 'Comfortable, budget-friendly space designed for families and small groups.',
-    descriptionBn: 'পরিবার ও ছোট গ্রুপের জন্য আরামদায়ক এবং সাশ্রয়ী মূল্যের রুম।',
-    amenities: ['Air conditioning', 'Private bathroom', 'Smart TV', 'Free Wi-Fi']
+    rateBdt: 6000,
+    totalUnits: 8,
+    availableUnits: 1,
+    description: 'Our flagship family suite — the most space and best comfort near Sugandha Point.',
+    descriptionBn: 'আমাদের ফ্ল্যাগশিপ ফ্যামিলি স্যুট — পরিবারের জন্য সবচেয়ে প্রশস্ত ও আরামদায়ক রুম।',
+    amenities: ['Air conditioning', 'Ensuite bathroom', 'Smart TV', 'Free Wi-Fi', 'Private balcony']
   },
   {
-    id: 'couple-deluxe',
+    id: 'deluxe',
     name: 'Couple Deluxe Suite',
     nameBn: 'কাপল ডিলাক্স স্যুট',
     tier: 'Deluxe',
     beds: '1 king bed',
     bedsBn: '১টি কিং বেড',
     maxGuests: 2,
-    rateBdt: 3500,
-    totalUnits: 24,
-    availableUnits: 6,
+    rateBdt: 2500,
+    totalUnits: 14,
+    availableUnits: 1,
     description: 'A cosy, great-value room for two just a 10-minute walk from the beach.',
     descriptionBn: 'সমুদ্র সৈকত থেকে মাত্র ১০ মিনিটের হাঁটা দূরত্বে দুজনের জন্য সুন্দর ও সাশ্রয়ী রুম।',
     amenities: ['Air conditioning', 'Private bathroom', 'Smart TV', 'Free Wi-Fi']
+  },
+  {
+    id: 'suite',
+    name: 'Family Deluxe Suite',
+    nameBn: 'ফ্যামিলি ডিলাক্স স্যুট',
+    tier: 'Deluxe',
+    beds: '2 beds',
+    bedsBn: '২টি বেড',
+    maxGuests: 4,
+    rateBdt: 3000,
+    totalUnits: 12,
+    availableUnits: 4,
+    description: 'Comfortable, budget-friendly space designed for families and small groups.',
+    descriptionBn: 'পরিবার ও ছোট গ্রুপের জন্য আরামদায়ক এবং সাশ্রয়ী মূল্যের রুম।',
+    amenities: ['Air conditioning', 'Private bathroom', 'Smart TV', 'Free Wi-Fi']
+  },
+  {
+    id: 'family',
+    name: 'Couple Economy Suite',
+    nameBn: 'কাপল ইকোনমি স্যুট',
+    tier: 'Economy',
+    beds: '1 double bed',
+    bedsBn: '১টি ডাবল বেড',
+    maxGuests: 2,
+    rateBdt: 2000,
+    totalUnits: 8,
+    availableUnits: 2,
+    description: 'Affordable, clean, and comfortable room for couples.',
+    descriptionBn: 'দম্পতিদের জন্য সবচেয়ে সাশ্রয়ী ও আরামদায়ক রুম।',
+    amenities: ['Air conditioning', 'Private bathroom', 'TV', 'Free Wi-Fi']
+  },
+  {
+    id: 'junior-suite',
+    name: 'Family Economy Suite',
+    nameBn: 'ফ্যামিলি ইকোনমি স্যুট',
+    tier: 'Economy',
+    beds: 'Large family setup',
+    bedsBn: 'বড় ফ্যামিলি বেড সেটআপ',
+    maxGuests: 8,
+    rateBdt: 2500,
+    totalUnits: 8,
+    availableUnits: 5,
+    description: 'Budget-friendly spacious suite ideal for larger families or groups of up to 8 guests.',
+    descriptionBn: 'বড় পরিবার বা সর্বোচ্চ ৮ জনের গ্রুপের জন্য সাশ্রয়ী প্রশস্ত স্যুট।',
+    amenities: ['Air conditioning', 'Private bathroom', 'TV', 'Free Wi-Fi']
+  },
+  {
+    id: 'twin-room',
+    name: 'Family Economy Triple Room',
+    nameBn: 'ফ্যামিলি ইকোনমি ট্রিপল রুম',
+    tier: 'Economy',
+    beds: 'Triple bed setup',
+    bedsBn: 'ট্রিপল বেড',
+    maxGuests: 3,
+    rateBdt: 2500,
+    totalUnits: 15,
+    availableUnits: 12,
+    description: 'Practical and economical room for up to 3 guests.',
+    descriptionBn: '৩ জনের জন্য সাশ্রয়ী ও আরামদায়ক ট্রিপল রুম।',
+    amenities: ['Air conditioning', 'Private bathroom', 'TV', 'Free Wi-Fi']
   }
 ];
 
@@ -198,17 +243,20 @@ export async function checkAvailability({ checkIn, checkOut, guests = 2, roomTyp
   const guestCount = Math.max(1, Number(guests) || 2);
   const nights = countNights(normalizedCheckIn, normalizedCheckOut);
 
-  // 1. Try live Portal PMS API if endpoint is configured
-  const endpoint = state.portalConfig?.availabilityEndpoint || process.env.PORTAL_AVAILABILITY_ENDPOINT;
-  if (endpoint) {
+  // 1. Try live Albatross Resort front-desk API (backed by portal.albatrossresort.com)
+  // Skip live API only when front desk manually enabled local sold-out simulation
+  const allLocallyZero = (state.rooms || []).length > 0 && state.rooms.every((r) => r.availableUnits === 0);
+  const endpoint =
+    state.portalConfig?.availabilityEndpoint ||
+    process.env.PORTAL_AVAILABILITY_ENDPOINT ||
+    'https://www.albatrossresort.com/api/availability';
+
+  if (endpoint && !allLocallyZero) {
     try {
       const url = new URL(endpoint);
       url.searchParams.set('check_in', normalizedCheckIn);
       url.searchParams.set('check_out', normalizedCheckOut);
       url.searchParams.set('guests', String(guestCount));
-      if (roomType && roomType !== 'any') {
-        url.searchParams.set('room_type', roomType);
-      }
 
       const headers = { Accept: 'application/json' };
       const apiKey = process.env.PORTAL_API_KEY || state.portalConfig?.apiKey;
@@ -225,29 +273,47 @@ export async function checkAvailability({ checkIn, checkOut, guests = 2, roomTyp
 
       if (res.ok) {
         const payload = await res.json();
-        const portalRooms = Array.isArray(payload.rooms)
-          ? payload.rooms
-          : Array.isArray(payload.data)
-            ? payload.data
-            : null;
+        const portalRooms = Array.isArray(payload.results)
+          ? payload.results
+          : Array.isArray(payload.rooms)
+            ? payload.rooms
+            : Array.isArray(payload.data)
+              ? payload.data
+              : null;
+
         if (portalRooms) {
+          const bnNames = {
+            single: 'প্রিমিয়াম ভিআইপি কাপল স্যুট',
+            double: 'প্রিমিয়াম ভিআইপি ফ্যামিলি স্যুট',
+            deluxe: 'কাপল ডিলাক্স স্যুট',
+            suite: 'ফ্যামিলি ডিলাক্স স্যুট',
+            family: 'কাপল ইকোনমি স্যুট',
+            'junior-suite': 'ফ্যামিলি ইকোনমি স্যুট',
+            'twin-room': 'ফ্যামিলি ইকোনমি ট্রিপল রুম'
+          };
+
           const availableRooms = portalRooms
-            .filter((r) => (r.availableUnits ?? r.available ?? 0) > 0)
-            .map((r) => ({
-              id: r.id || r.slug || r.name?.toLowerCase().replace(/\s+/g, '-'),
-              name: r.name,
-              nameBn: r.nameBn || r.name,
-              tier: r.tier || 'Standard',
-              beds: r.beds || '',
-              bedsBn: r.bedsBn || r.beds || '',
-              maxGuests: r.maxGuests || r.capacity || 2,
-              rateBdt: r.rateBdt || r.price || 0,
-              availableUnits: r.availableUnits ?? r.available ?? 0,
-              totalEstimateBdt: (r.rateBdt || r.price || 0) * nights,
-              description: r.description || '',
-              descriptionBn: r.descriptionBn || r.description || '',
-              amenities: r.amenities || []
-            }));
+            .map((r) => {
+              const slug = r.slug || r.id || r.display_name?.toLowerCase().replace(/\s+/g, '-');
+              const name = r.display_name || r.name || slug;
+              const rateBdt = Number(r.price ?? r.rateBdt ?? 0);
+              const availableUnits = Number(r.available_rooms ?? r.availableUnits ?? r.available ?? 0);
+              const maxGuests = Number(r.max_capacity ?? r.maxGuests ?? r.capacity ?? 2);
+              return {
+                id: slug,
+                name,
+                nameBn: bnNames[slug] || r.nameBn || name,
+                tier: /vip|premium/i.test(name) ? 'Premium VIP' : /deluxe/i.test(name) ? 'Deluxe' : 'Economy',
+                beds: maxGuests >= 4 ? '2 large beds' : maxGuests === 3 ? 'Triple bed' : '1 king bed',
+                bedsBn: maxGuests >= 4 ? '২টি বড় বেড' : maxGuests === 3 ? 'ট্রিপল বেড' : '১টি কিং বেড',
+                maxGuests,
+                rateBdt,
+                availableUnits,
+                totalEstimateBdt: rateBdt * nights
+              };
+            })
+            .filter((r) => r.availableUnits > 0)
+            .filter((r) => matchRoomFilter(r, roomType));
 
           return {
             source: 'portal-live',
@@ -261,12 +327,12 @@ export async function checkAvailability({ checkIn, checkOut, guests = 2, roomTyp
             rooms: availableRooms,
             messageEn:
               availableRooms.length > 0
-                ? `We have ${availableRooms.length} room option(s) available for your stay.`
+                ? `We have ${availableRooms.length} room categories available right now from our front desk.`
                 : 'Sorry sir, no room available.',
             messageBn:
               availableRooms.length > 0
-                ? `আপনার তারিখে আমাদের ${availableRooms.length}টি ক্যাটাগরির রুম খালি আছে।`
-                : 'দুঃখিত স্যার, এই তারিখে কোনো রুম খালি নেই।'
+                ? `জি স্যার, আমাদের ফ্রন্ট ডেস্ক পোর্টাল অনুযায়ী ${availableRooms.length}টি ক্যাটাগরির রুম খালি আছে।`
+                : 'দুঃখিত স্যার, কোনো রুম খালি নেই।'
           };
         }
       }

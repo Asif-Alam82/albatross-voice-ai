@@ -603,52 +603,122 @@
           }
         };
 
-        const ROOMS = [
+        let ROOMS = [
           {
-            id: 'premium-vip-family',
-            name: 'Premium VIP Family Suite',
-            nameBn: 'প্রিমিয়াম ভিআইপি ফ্যামিলি স্যুট',
-            beds: '2 large beds',
-            bedsBn: '২টি বড় বেড',
-            maxGuests: 4,
-            rate: 7500,
-            units: 3,
-            perks: 'Flagship spacious family suite, AC, ensuite bathroom, Smart TV, Free Wi-Fi, balcony'
-          },
-          {
-            id: 'premium-vip-couple',
+            id: 'single',
             name: 'Premium VIP Couple Suite',
             nameBn: 'প্রিমিয়াম ভিআইপি কাপল স্যুট',
             beds: '1 king bed',
             bedsBn: '১টি কিং বেড',
             maxGuests: 2,
-            rate: 6000,
-            units: 4,
-            perks: 'Luxury retreat for two with private lounge, AC, ensuite bathroom, Smart TV, Free Wi-Fi'
+            rate: 5000,
+            units: 4
           },
           {
-            id: 'family-deluxe',
-            name: 'Family Deluxe Suite',
-            nameBn: 'ফ্যামিলি ডিলাক্স স্যুট',
-            beds: '2 beds',
-            bedsBn: '২টি বেড',
+            id: 'double',
+            name: 'Premium VIP Family Suite',
+            nameBn: 'প্রিমিয়াম ভিআইপি ফ্যামিলি স্যুট',
+            beds: '2 large beds',
+            bedsBn: '২টি বড় বেড',
             maxGuests: 4,
-            rate: 4800,
-            units: 5,
-            perks: 'Budget-friendly family space, AC, private bathroom, Smart TV, Free Wi-Fi'
+            rate: 6000,
+            units: 1
           },
           {
-            id: 'couple-deluxe',
+            id: 'deluxe',
             name: 'Couple Deluxe Suite',
             nameBn: 'কাপল ডিলাক্স স্যুট',
             beds: '1 king bed',
             bedsBn: '১টি কিং বেড',
             maxGuests: 2,
-            rate: 3500,
-            units: 6,
-            perks: 'Cosy great-value room for two, AC, private bathroom, Smart TV, Free Wi-Fi'
+            rate: 2500,
+            units: 1
+          },
+          {
+            id: 'suite',
+            name: 'Family Deluxe Suite',
+            nameBn: 'ফ্যামিলি ডিলাক্স স্যুট',
+            beds: '2 beds',
+            bedsBn: '২টি বেড',
+            maxGuests: 4,
+            rate: 3000,
+            units: 4
+          },
+          {
+            id: 'family',
+            name: 'Couple Economy Suite',
+            nameBn: 'কাপল ইকোনমি স্যুট',
+            beds: '1 double bed',
+            bedsBn: '১টি ডাবল বেড',
+            maxGuests: 2,
+            rate: 2000,
+            units: 2
+          },
+          {
+            id: 'junior-suite',
+            name: 'Family Economy Suite',
+            nameBn: 'ফ্যামিলি ইকোনমি স্যুট',
+            beds: 'Large family suite',
+            bedsBn: 'বড় ফ্যামিলি স্যুট',
+            maxGuests: 8,
+            rate: 2500,
+            units: 5
+          },
+          {
+            id: 'twin-room',
+            name: 'Family Economy Triple Room',
+            nameBn: 'ফ্যামিলি ইকোনমি ট্রিপল রুম',
+            beds: 'Triple bed',
+            bedsBn: 'ট্রিপল বেড',
+            maxGuests: 3,
+            rate: 2500,
+            units: 12
           }
         ];
+
+        async function fetchLivePortalRooms(guests = 2) {
+          if (soldOut) return [];
+          const today = new Date();
+          const tomorrow = new Date(today);
+          tomorrow.setDate(today.getDate() + 1);
+          const fmt = (d) => d.toISOString().slice(0, 10);
+          try {
+            const ctrl = new AbortController();
+            const t = setTimeout(() => ctrl.abort(), 3500);
+            const url = `https://www.albatrossresort.com/api/availability?check_in=${fmt(today)}&check_out=${fmt(tomorrow)}&guests=${guests}`;
+            const res = await fetch(url, { signal: ctrl.signal });
+            clearTimeout(t);
+            if (res.ok) {
+              const data = await res.json();
+              if (Array.isArray(data.results)) {
+                const bnMap = {
+                  single: 'প্রিমিয়াম ভিআইপি কাপল স্যুট',
+                  double: 'প্রিমিয়াম ভিআইপি ফ্যামিলি স্যুট',
+                  deluxe: 'কাপল ডিলাক্স স্যুট',
+                  suite: 'ফ্যামিলি ডিলাক্স স্যুট',
+                  family: 'কাপল ইকোনমি স্যুট',
+                  'junior-suite': 'ফ্যামিলি ইকোনমি স্যুট',
+                  'twin-room': 'ফ্যামিলি ইকোনমি ট্রিপল রুম'
+                };
+                ROOMS = data.results
+                  .filter(r => Number(r.available_rooms) > 0)
+                  .map(r => ({
+                    id: r.slug,
+                    name: r.display_name,
+                    nameBn: bnMap[r.slug] || r.display_name,
+                    beds: r.max_capacity >= 4 ? '2 large beds' : r.max_capacity === 3 ? 'Triple bed' : '1 king bed',
+                    bedsBn: r.max_capacity >= 4 ? '২টি বড় বেড' : r.max_capacity === 3 ? 'ট্রিপল বেড' : '১টি কিং বেড',
+                    maxGuests: Number(r.max_capacity || 2),
+                    rate: Number(r.price || 0),
+                    units: Number(r.available_rooms || 0)
+                  }));
+              }
+            }
+          } catch {
+            // Browser CORS fallback uses synced live rates from albatrossresort.com
+          }
+          return ROOMS;
+        }
 
         let soldOut = false;
         let callActive = false;
@@ -848,14 +918,17 @@
         function matchRooms(text) {
           if (soldOut) return [];
           const t = text.toLowerCase();
-          if ((t.includes('vip') || t.includes('premium') || t.includes('ভিআইপি') || t.includes('প্রিমিয়াম')) && (t.includes('family') || t.includes('ফ্যামিলি') || t.includes('পরিবার'))) return ROOMS.filter(r => r.id === 'premium-vip-family');
-          if ((t.includes('vip') || t.includes('premium') || t.includes('ভিআইপি') || t.includes('প্রিমিয়াম')) && (t.includes('couple') || t.includes('কাপল'))) return ROOMS.filter(r => r.id === 'premium-vip-couple');
-          if ((t.includes('deluxe') || t.includes('ডিলাক্স')) && (t.includes('family') || t.includes('ফ্যামিলি') || t.includes('পরিবার'))) return ROOMS.filter(r => r.id === 'family-deluxe');
-          if ((t.includes('deluxe') || t.includes('ডিলাক্স')) && (t.includes('couple') || t.includes('কাপল'))) return ROOMS.filter(r => r.id === 'couple-deluxe');
-          if (t.includes('family') || t.includes('ফ্যামিলি') || t.includes('পরিবার') || /\b(3|4|three|four|তিন|চার)\b/i.test(t)) return ROOMS.filter(r => r.id.includes('family'));
-          if (t.includes('couple') || t.includes('কাপল') || t.includes('honeymoon') || t.includes('হানিমুন') || /\b(2|two|দুজন|দুজনে)\b/i.test(t)) return ROOMS.filter(r => r.id.includes('couple'));
-          if (t.includes('vip') || t.includes('premium') || t.includes('ভিআইপি')) return ROOMS.filter(r => r.id.includes('vip'));
-          if (t.includes('deluxe') || t.includes('ডিলাক্স') || t.includes('budget') || t.includes('কম')) return ROOMS.filter(r => r.id.includes('deluxe'));
+          const has = (r, kw) => r.name.toLowerCase().includes(kw);
+          if ((t.includes('vip') || t.includes('premium') || t.includes('ভিআইপি') || t.includes('প্রিমিয়াম')) && (t.includes('family') || t.includes('ফ্যামিলি') || t.includes('পরিবার'))) return ROOMS.filter(r => has(r, 'vip') && has(r, 'family'));
+          if ((t.includes('vip') || t.includes('premium') || t.includes('ভিআইপি') || t.includes('প্রিমিয়াম')) && (t.includes('couple') || t.includes('কাপল'))) return ROOMS.filter(r => has(r, 'vip') && has(r, 'couple'));
+          if ((t.includes('deluxe') || t.includes('ডিলাক্স')) && (t.includes('family') || t.includes('ফ্যামিলি') || t.includes('পরিবার'))) return ROOMS.filter(r => has(r, 'deluxe') && has(r, 'family'));
+          if ((t.includes('deluxe') || t.includes('ডিলাক্স')) && (t.includes('couple') || t.includes('কাপল'))) return ROOMS.filter(r => has(r, 'deluxe') && has(r, 'couple'));
+          if (t.includes('economy') || t.includes('ইকোনমি') || t.includes('budget') || t.includes('কম')) return ROOMS.filter(r => has(r, 'economy'));
+          if (t.includes('triple') || t.includes('ট্রিপল')) return ROOMS.filter(r => has(r, 'triple'));
+          if (t.includes('family') || t.includes('ফ্যামিলি') || t.includes('পরিবার') || /\b(3|4|5|6|7|8|three|four|তিন|চার)\b/i.test(t)) return ROOMS.filter(r => has(r, 'family'));
+          if (t.includes('couple') || t.includes('কাপল') || t.includes('honeymoon') || t.includes('হানিমুন') || /\b(2|two|দুজন|দুজনে)\b/i.test(t)) return ROOMS.filter(r => has(r, 'couple'));
+          if (t.includes('vip') || t.includes('premium') || t.includes('ভিআইপি')) return ROOMS.filter(r => has(r, 'vip'));
+          if (t.includes('deluxe') || t.includes('ডিলাক্স')) return ROOMS.filter(r => has(r, 'deluxe'));
           return ROOMS;
         }
 
@@ -872,6 +945,11 @@
           addMsg('user', clean, lang);
 
           const lower = clean.toLowerCase();
+          if (/room|suite|availab|price|rate|cost|stay|night|vip|deluxe|economy|couple|family|book|reserve|ache|ase|রুম|স্যুট|খালি|ভাড়া|দাম|কত|বুক/i.test(lower)) {
+            liveStatus.textContent = lang === 'bn' ? 'পোর্টাল চেক করা হচ্ছে…' : 'Checking portal.albatrossresort.com…';
+            await fetchLivePortalRooms();
+          }
+
           const phoneMatch = clean.match(/(\+?8801\d{9}|01\d{9}|\+?\d{10,14})/);
           const nameMatch =
             clean.match(/(?:my name is|i am|this is|name[:\s]+)\s*([A-Za-z][A-Za-z .'-]{1,30})/i) ||
