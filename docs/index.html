@@ -1349,9 +1349,31 @@
           isProcessingSpeech = true;
           startBtn.classList.add('active');
           startBtn.textContent = 'End Voice Call';
-          const welcome = 'Assalamu Alaikum. Welcome to Albatross Resort. Sir, how may I help you?';
-          if (!chatFeed.children.length) addMsg('assistant', welcome, 'en');
-          await speak(welcome, 'en');
+          const welcomeBn = 'আসসালামু আলাইকুম! অ্যালবাট্রস রিসোর্টে আপনাকে আন্তরিক স্বাগতম। স্যার, বলুন, আমি আপনাকে কীভাবে সাহায্য করতে পারি?';
+          const welcomeEnTail = 'Welcome sir. You can speak in Bangla or English.';
+          const welcomeEn = 'Assalamu Alaikum. Welcome to Albatross Resort. Sir, how may I help you?';
+          audioPlaybackCancelled = false;
+          if (preferredLang === 'en-US') {
+            if (!chatFeed.children.length) addMsg('assistant', welcomeEn, 'en');
+            await speak(welcomeEn, 'en');
+          } else {
+            // Bengali-style welcome first (pre-made Bangladeshi female voice files = instant start, no loading pause)
+            if (!chatFeed.children.length) {
+              addMsg('assistant', welcomeBn, 'bn');
+              if (preferredLang === 'auto') addMsg('assistant', welcomeEnTail, 'en');
+            }
+            setState('speaking', 'আসসালামু আলাইকুম… (থামাতে ট্যাপ করুন)');
+            try {
+              const p0 = bnPlayers[0], p1 = bnPlayers[1];
+              p0.src = 'greeting_bn.mp3';
+              p0.playbackRate = 1.05;
+              if (preferredLang === 'auto') { p1.src = 'greeting_en.mp3'; try { p1.load(); } catch {} }
+              await playLoaded(p0);
+              if (preferredLang === 'auto' && !audioPlaybackCancelled) await playLoaded(p1);
+            } catch {
+              await speak(welcomeBn, 'bn');
+            }
+          }
           isProcessingSpeech = false;
           if (callActive) {
             listenRetryTimer = setTimeout(() => startListening(), 200);
