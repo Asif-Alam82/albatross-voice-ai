@@ -983,7 +983,24 @@
           window.speechSynthesis?.cancel();
         }
 
+        // ===== Azure Neural voices (Nabanita for Bangla, Neerja for English) via our Vercel proxy =====
+        const DEFAULT_TTS_PROXY = 'https://albatross-voice-ai.vercel.app/api/tts';
+        try {
+          const qp = new URLSearchParams(location.search).get('tts');
+          if (qp) localStorage.setItem('albatross_tts', qp);
+        } catch {}
+        const TTS_PROXY = (() => { try { return localStorage.getItem('albatross_tts') || DEFAULT_TTS_PROXY; } catch { return DEFAULT_TTS_PROXY; } })();
+        let azureReady = false;
+        fetch(`${TTS_PROXY}?health=1`, { cache: 'no-store' })
+          .then(r => (r.ok ? r.json() : null))
+          .then(j => { azureReady = !!(j && j.ok); if (azureReady) console.log('Azure voices ready:', j.voices); })
+          .catch(() => { azureReady = false; });
+        const currentRate = () => (azureReady ? 1.0 : BN_RATE);
+
         function ttsUrl(chunk) {
+          if (azureReady) {
+            return `${TTS_PROXY}?lang=${streamLocale.startsWith('bn') ? 'bn' : 'en'}&text=${encodeURIComponent(chunk)}`;
+          }
           return `https://translate.google.com/translate_tts?ie=UTF-8&tl=${streamLocale}&client=tw-ob&ttsspeed=1&q=${encodeURIComponent(chunk)}`;
         }
 
@@ -1018,8 +1035,8 @@
 
         function loadInto(player, chunk) {
           player.src = ttsUrl(chunk);
-          player.playbackRate = BN_RATE;
-          player.defaultPlaybackRate = BN_RATE;
+          player.playbackRate = currentRate();
+          player.defaultPlaybackRate = currentRate();
           try { player.preservesPitch = true; } catch {}
           try { player.load(); } catch {}
         }
@@ -1030,13 +1047,25 @@
             currentAudioResolve = resolve;
             player.onended = () => { currentAudioResolve = null; resolve(); };
             player.onerror = () => reject(new Error('bn-audio-error'));
-            player.playbackRate = BN_RATE;
+            player.playbackRate = currentRate();
             const p = player.play();
             if (p && typeof p.catch === 'function') p.catch(err => reject(err));
           });
         }
 
         // Plays all chunks back-to-back; while chunk N speaks, chunk N+1 is already downloading
+        // Azure first; if the proxy fails mid-call, fall back to the free voice automatically
+        async function streamSpeak(chunks) {
+          try {
+            await playBengaliGapless(chunks);
+          } catch (e) {
+            if (azureReady && !audioPlaybackCancelled) {
+              azureReady = false;
+              await playBengaliGapless(chunks);
+            } else throw e;
+          }
+        }
+
         async function playBengaliGapless(chunks) {
           loadInto(bnPlayers[0], chunks[0]);
           for (let i = 0; i < chunks.length; i++) {
@@ -1082,8 +1111,8 @@
             setState('speaking', 'Speaking… (tap orb to interrupt)');
             streamLocale = enTtsLocale;
             try {
-              if (enTtsLocale) {
-                await playBengaliGapless(splitIntoChunks(text, 190));
+              if (enTtsLocale || azureReady) {
+                await streamSpeak(splitIntoChunks(text, 190));
                 return;
               }
             } catch {
@@ -1096,7 +1125,7 @@
             setState('speaking', 'বাংলায় কথা বলছে… (থামাতে ট্যাপ করুন)');
             const chunks = splitIntoChunks(text, 190);
             try {
-              await playBengaliGapless(chunks);
+              await streamSpeak(chunks);
               return;
             } catch {
               // bn-BD voice failed? retry once with standard Bengali voice
@@ -1645,7 +1674,11 @@
               if (preferredLang === 'auto') addMsg('assistant', welcomeEnTail, 'en');
             }
             setState('speaking', 'আসসালামু আলাইকুম… (থামাতে ট্যাপ করুন)');
-            try {
+            if (azureReady) {
+              // Nabanita greets in Bangla, Neerja adds the short English line
+              await speak(welcomeBn, 'bn');
+              if (preferredLang === 'auto' && !audioPlaybackCancelled && callActive) await speak(welcomeEnTail, 'en');
+            } else try {
               const p0 = bnPlayers[0], p1 = bnPlayers[1];
               p0.src = 'greeting_bn.mp3';
               p0.playbackRate = 1.05;

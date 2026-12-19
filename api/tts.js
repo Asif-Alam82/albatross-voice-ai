@@ -1,0 +1,98 @@
+// Vercel serverless function: Azure Neural TTS proxy for the Albatross Voice AI.
+// Bangla  -> bn-BD-NabanitaNeural (Bangladeshi female)
+// English -> en-IN-NeerjaNeural   (warm South-Asian female, "cheerful" style)
+// The Azure key stays secret in Vercel env vars (AZURE_SPEECH_KEY, AZURE_SPEECH_REGION).
+//
+// GET /api/tts?lang=bn&text=...   -> audio/mpeg
+// GET /api/tts?health=1           -> {"ok":true,...}
+
+const ALLOWED_ORIGINS = [
+  'https://asif-alam82.github.io',
+  'https://www.albatrossresort.com',
+  'https://albatrossresort.com',
+  'https://albatross-resort.vercel.app'
+];
+
+const VOICES = {
+  bn: { locale: 'bn-BD', name: process.env.AZURE_VOICE_BN || 'bn-BD-NabanitaNeural', style: null, rate: '+4%', pitch: '+2%' },
+  en: { locale: 'en-IN', name: process.env.AZURE_VOICE_EN || 'en-IN-NeerjaNeural', style: 'cheerful', rate: '+0%', pitch: '+0%' }
+};
+
+const MAX_CHARS = 600;
+
+function escapeXml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function buildSsml(text, v) {
+  const prosody = `<prosody rate="${v.rate}" pitch="${v.pitch}">${escapeXml(text)}</prosody>`;
+  const inner = v.style
+    ? `<mstts:express-as style="${v.style}" styledegree="1.3">${prosody}</mstts:express-as>`
+    : prosody;
+  return `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="${v.locale}"><voice name="${v.name}">${inner}</voice></speak>`;
+}
+
+function setCors(req, res) {
+  const origin = req.headers.origin || '';
+  const ok = ALLOWED_ORIGINS.includes(origin) || /^http:\/\/localhost(:\d+)?$/.test(origin);
+  if (ok) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  return ok;
+}
+
+export default async function handler(req, res) {
+  setCors(req, res);
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  if (req.method !== 'GET') return res.status(405).json({ error: 'GET only' });
+
+  const key = process.env.AZURE_SPEECH_KEY;
+  const region = process.env.AZURE_SPEECH_REGION || 'southeastasia';
+  const q = req.query || {};
+
+  if (q.health) {
+    return res.status(200).json({ ok: !!key, region, voices: { bn: VOICES.bn.name, en: VOICES.en.name } });
+  }
+  if (!key) return res.status(500).json({ error: 'AZURE_SPEECH_KEY not configured' });
+
+  // <audio> requests don't send Origin, so also check the page that embeds it (Referer) to limit abuse
+  const referer = req.headers.referer || '';
+  const fromAllowedSite = ALLOWED_ORIGINS.some(o => referer.startsWith(o)) || /^http:\/\/localhost/.test(referer) || !referer;
+  if (!fromAllowedSite) return res.status(403).json({ error: 'forbidden' });
+
+  const lang = q.lang === 'en' ? 'en' : 'bn';
+  const text = String(q.text || '').trim().slice(0, MAX_CHARS);
+  if (!text) return res.status(400).json({ error: 'text required' });
+
+  try {
+    const r = await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+      method: 'POST',
+      headers: {
+        'Ocp-Apim-Subscription-Key': key,
+        'Content-Type': 'application/ssml+xml',
+        'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
+        'User-Agent': 'albatross-voice-ai'
+      },
+      body: buildSsml(text, VOICES[lang])
+    });
+    if (!r.ok) {
+      const detail = await r.text().catch(() => '');
+      return res.status(502).json({ error: `azure ${r.status}`, detail: detail.slice(0, 200) });
+    }
+    const buf = Buffer.from(await r.arrayBuffer());
+    res.setHeader('Content-Type', 'audio/mpeg');
+    // Same sentence => served from Vercel's CDN cache (faster + saves Azure quota)
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=2592000, immutable');
+    return res.status(200).send(buf);
+  } catch (err) {
+    return res.status(502).json({ error: 'tts failed', detail: String(err.message || err).slice(0, 200) });
+  }
+}
