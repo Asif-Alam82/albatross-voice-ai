@@ -29,8 +29,20 @@ function escapeXml(s) {
     .replace(/'/g, '&apos;');
 }
 
-function buildSsml(text, v) {
-  const prosody = `<prosody rate="${v.rate}" pitch="${v.pitch}">${escapeXml(text)}</prosody>`;
+// Emotion => small human-like changes in speed and pitch (Nabanita has no built-in styles)
+const EMOTIONS = {
+  excited: { rate: '+9%', pitch: '+6%' },
+  happy: { rate: '+7%', pitch: '+4%' },
+  warm: null,
+  caring: { rate: '-3%', pitch: '-1%' },
+  sorry: { rate: '-6%', pitch: '-4%' }
+};
+
+function buildSsml(text, v, emo) {
+  const e = EMOTIONS[emo] || {};
+  // Short natural breath after exclamations and between sentences
+  const body = escapeXml(text).replace(/([!।?])\s+/g, '$1<break time="180ms"/> ');
+  const prosody = `<prosody rate="${e.rate || v.rate}" pitch="${e.pitch || v.pitch}">${body}</prosody>`;
   const inner = v.style
     ? `<mstts:express-as style="${v.style}" styledegree="1.3">${prosody}</mstts:express-as>`
     : prosody;
@@ -81,7 +93,7 @@ export default async function handler(req, res) {
         'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
         'User-Agent': 'albatross-voice-ai'
       },
-      body: buildSsml(text, VOICES[lang])
+      body: buildSsml(text, VOICES[lang], String(q.emo || ''))
     });
     if (!r.ok) {
       const detail = await r.text().catch(() => '');

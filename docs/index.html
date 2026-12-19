@@ -948,7 +948,7 @@
           // Very short answers ("AC", "ok", "4", "Asif 017...") keep the language of the conversation
           const words = text.replace(/[+\d\s.,!?-]+/g, ' ').trim().split(/\s+/).filter(Boolean);
           if (words.length <= 2 && !/\b(hello|hi|english|please|yes|thanks|thank you)\b/i.test(text)) return lastLang;
-          if (/\b(apnader|apnar|kemon|achen|ache|ase|kono|ajke|kalke|room ache|khali|koto|taka|ami|amra|bhai|vai|dorkar|lagbe|korbo|bhalo|dhonnobad|cox bazar e|thakbo|vara|bhara|rat|din|tarikh|tarik|hobe|theke|jon|porshu|kalke|ajke|asbo|ashbo|dure|kothay|kivabe|jabo|niben|nibo|eta|chara)\b/i.test(text) && !/\b(room available|book a room|how much|price|check in|hello|please)\b/i.test(text)) {
+          if (/\b(apnader|apnar|kemon|achen|ache|ase|kono|ajke|kalke|room ache|khali|koto|taka|ami|amra|bhai|vai|dorkar|lagbe|korbo|bhalo|dhonnobad|cox bazar e|thakbo|vara|bhara|rat|din|tarikh|tarik|hobe|theke|jon|porshu|kalke|ajke|asbo|ashbo|dure|kothay|kivabe|jabo|niben|nibo|eta|chara|kharap|chilo|chhilo|birokto|khub|onek|kom|beshi|dam|somossa|shomossa|amar|valo|baccha|bachcha|hafez)\b/i.test(text) && !/\b(room available|book a room|how much|price|check in|hello|please)\b/i.test(text)) {
             return 'bn';
           }
           return 'en';
@@ -997,12 +997,15 @@
           .then(r => (r.ok ? r.json() : null))
           .then(j => { azureReady = !!(j && j.ok); if (azureReady) console.log('Azure voices ready:', j.voices); })
           .catch(() => { azureReady = false; });
-        const currentRate = () => (azureReady && streamLocale.startsWith('bn') ? 1.0 : BN_RATE);
+        // Emotion-aware voice: happy => a little brighter/faster, caring/sorry => softer/slower
+        let currentEmotion = 'warm';
+        const EMO_RATE = { happy: 1.05, excited: 1.06, warm: 1.0, caring: 0.95, sorry: 0.93 };
+        const currentRate = () => (azureReady && streamLocale.startsWith('bn') ? 1.0 : BN_RATE * (EMO_RATE[currentEmotion] || 1));
 
         function ttsUrl(chunk) {
           // Owner is happy with the English voice => Azure (Nabanita) is used for Bangla only
           if (azureReady && streamLocale.startsWith('bn')) {
-            return `${TTS_PROXY}?lang=bn&text=${encodeURIComponent(chunk)}`;
+            return `${TTS_PROXY}?lang=bn&emo=${currentEmotion}&text=${encodeURIComponent(chunk)}`;
           }
           return `https://translate.google.com/translate_tts?ie=UTF-8&tl=${streamLocale}&client=tw-ob&ttsspeed=1&q=${encodeURIComponent(chunk)}`;
         }
@@ -1371,6 +1374,62 @@
           return ROOMS;
         }
 
+        // ===== Human emotions: understand the guest's feeling and answer like a caring person =====
+        const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+        function detectMood(t) {
+          const l = t.toLowerCase();
+          if (/complain|problem|angry|bad service|not happy|disappoint|worst|rude|dirty|somossa|shomossa|ovijog|kharap|birokto|rag|সমস্যা|অভিযোগ|খারাপ|বিরক্ত|রাগ|নোংরা/i.test(l)) return 'complaint';
+          if (/honeymoon|hanimun|honimun|just married|newly married|notun biye|biye korechi|biye hoyeche|হানিমুন|নতুন বিয়ে|বিয়ে করেছি|বিয়ে হয়েছে/i.test(l)) return 'honeymoon';
+          if (/birthday|anniversary|jonmodin|জন্মদিন|বিবাহবার্ষিকী|অ্যানিভার্সারি/i.test(l)) return 'celebration';
+          if (/first time|prothom bar|prothombar|প্রথমবার|প্রথম বার/i.test(l)) return 'firsttime';
+          if (/baccha|bachcha|bacca|kids?\b|children|child|baby|parents|abba|amma|ammu|baba ma|baba-ma|বাচ্চা|শিশু|বাবা-মা|বাবা মা|আব্বা|আম্মা|মা-বাবা/i.test(l)) return 'family';
+          if (/tired|klanto|long journey|onek dur theke|dhaka theke|late night|rat e|raate|ক্লান্ত|অনেক দূর থেকে|ঢাকা থেকে|রাতে পৌঁছ/i.test(l)) return 'tired';
+          if (/expensive|too much|costly|discount|less price|kom koren|kom hobe|kom dam|komano|dam beshi|beshi dam|budget|cheap|sosta|ছাড়|ডিসকাউন্ট|কম হবে|কম করেন|দাম বেশি|বেশি দাম|বাজেট|সস্তা|কমানো/i.test(l)) return 'price';
+          if (/^(?:ok(?:ay)?\s*)?(?:thank|thanks|thank you|dhonnobad|dhonyobad|shukriya|jazakallah|ধন্যবাদ|জাজাকাল্লাহ|শুকরিয়া)/i.test(l)) return 'thanks';
+          if (/\b(bye|goodbye)\b|allah hafez|khoda hafez|আল্লাহ হাফেজ|খোদা হাফেজ|বিদায়/i.test(l)) return 'bye';
+          if (/\b(wow|great|awesome|amazing|nice|perfect|excellent)\b|darun|chomotkar|khub valo|দারুণ|চমৎকার|খুব ভালো|অসাধারণ/i.test(l)) return 'happy';
+          return null;
+        }
+        // Heartfelt first line for the feeling the guest shared (added before the normal answer)
+        const MOOD_LINES = {
+          honeymoon: {
+            bn: ['মাশাআল্লাহ স্যার! আপনাদের দুজনকে অনেক অনেক অভিনন্দন! হানিমুনের জন্য আমাদের বেছে নিয়েছেন, সত্যিই খুব খুশি হলাম!', 'ওয়াও, অভিনন্দন স্যার! নতুন জীবনের শুরুটা সমুদ্রের পাশে, এর চেয়ে সুন্দর আর কী হতে পারে!'],
+            en: ["Oh, congratulations, sir! That's so wonderful! We're truly honored you chose us for your honeymoon!", "Aww, many congratulations to you both, sir! Starting your new life by the sea, how lovely!"]
+          },
+          celebration: {
+            bn: ['ওয়াও, অনেক অনেক শুভেচ্ছা স্যার! এমন খুশির দিনে আমাদের কথা ভেবেছেন, খুব ভালো লাগলো!', 'মাশাআল্লাহ স্যার, আগাম শুভেচ্ছা! দিনটা আমরা সত্যিই স্পেশাল করে তুলবো!'],
+            en: ["Oh wow, many happy returns, sir! We'd love to make your special day even more special!", "How lovely, sir! Congratulations in advance, we'll make it a day to remember!"]
+          },
+          firsttime: {
+            bn: ['ওয়াও স্যার, প্রথমবার কক্সবাজার! আপনি খুব মজা পাবেন, পৃথিবীর সবচেয়ে বড় সমুদ্র সৈকত আপনার অপেক্ষায়!'],
+            en: ["Oh, your first time in Cox's Bazar, sir! How exciting, the world's longest sea beach is waiting for you!"]
+          },
+          family: {
+            bn: ['বাহ স্যার, পরিবার নিয়ে আসছেন, খুব ভালো লাগলো! বাচ্চা আর বড়দের আরামের দিকে আমরা বিশেষ খেয়াল রাখবো।', 'পরিবারের সবাইকে নিয়ে সমুদ্র দেখা, সত্যিই দারুণ স্যার! আপনাদের যেন কোনো কষ্ট না হয়, সেটা আমরা দেখবো।'],
+            en: ["Oh, how lovely, a family trip, sir! We'll take extra care of the little ones and the elders.", "That's wonderful, sir! A family holiday by the sea, we'll make sure everyone is comfortable."]
+          },
+          tired: {
+            bn: ['আহা স্যার, অনেক লম্বা পথ! চিন্তা করবেন না, এসে আরাম করে বিশ্রাম নেবেন, আমাদের রিসেপশন ২৪ ঘণ্টা খোলা।'],
+            en: ["Oh, that's a long journey, sir! Don't worry at all, our reception is open 24/7, so you can come and rest comfortably."]
+          },
+          price: {
+            bn: ['জি স্যার, আমি পুরোপুরি বুঝতে পারছি, বাজেটটা অবশ্যই গুরুত্বপূর্ণ। আপনার জন্য সবচেয়ে কম খরচের রুমগুলো আগে বলছি।', 'একদম বুঝতে পারছি স্যার! চিন্তা নেই, কম খরচেও খুব সুন্দর এসি রুম আছে।'],
+            en: ["I completely understand, sir, budget matters. Let me share our most affordable rooms first.", "Of course, sir, I understand! Don't worry, we have lovely AC rooms at a very good price."]
+          },
+          happy: {
+            bn: ['শুনে খুব ভালো লাগলো স্যার!', 'আলহামদুলিল্লাহ, খুব খুশি হলাম স্যার!'],
+            en: ["Aww, I'm so glad you like it, sir!", "That makes me really happy, sir!"]
+          }
+        };
+        const MOOD_EMOTION = { honeymoon: 'excited', celebration: 'excited', firsttime: 'excited', happy: 'happy', family: 'warm', tired: 'caring', price: 'caring', complaint: 'sorry', thanks: 'happy', bye: 'warm' };
+        // Don't always start with the same words — vary like a real person
+        function varyOpening(reply, lang) {
+          if (lang === 'bn') {
+            return reply.replace(/^জি স্যার[,!]\s*/, () => pick(['জি স্যার, ', 'অবশ্যই স্যার! ', 'জি জি স্যার, ', 'হ্যাঁ স্যার, ', 'আচ্ছা স্যার, ']));
+          }
+          return reply.replace(/^(?:Of course|Yes), sir[,!]\s*/, () => pick(['Of course, sir! ', 'Sure, sir! ', 'Absolutely, sir! ', 'Yes sir, ', 'Oh, certainly, sir! ']));
+        }
+
         async function processUserText(text) {
           const clean = text.trim();
           if (!clean || isProcessingSpeech) return;
@@ -1431,6 +1490,32 @@
           let reply = '';
           let showSuites = null;
           let bookingObj = null;
+          const mood = detectMood(clean);
+          if (mood === 'price') draft.budget = true;
+          currentEmotion = MOOD_EMOTION[mood] || 'warm';
+          const hasRequest = !!(stay || guestsAsked || phoneMatch || /room|price|book|ache|hobe|রুম|বুক|খালি|কত|\?|where|kothay|কোথায়/i.test(lower));
+
+          // 0. Pure feelings: thanks, goodbye, complaint
+          if (mood === 'thanks' && !hasRequest) {
+            reply = lang === 'bn'
+              ? pick(['আপনাকেও অনেক ধন্যবাদ স্যার! আপনার সাথে কথা বলে সত্যিই খুব ভালো লাগলো। আর কিছু জানতে চাইলে বলুন স্যার, আমি আছি।', 'আরে না না স্যার, এটা তো আমার আনন্দ! আর কোনো সাহায্য লাগলে নির্দ্বিধায় বলবেন।'])
+              : pick(["You're most welcome, sir! It was truly a pleasure talking with you. Anything else I can help with?", "Oh, it's my pleasure, sir! Please let me know if there's anything else you need."]);
+          } else if (mood === 'bye' && !hasRequest) {
+            reply = lang === 'bn'
+              ? 'আল্লাহ হাফেজ স্যার! আপনার সাথে কথা বলে খুব ভালো লাগলো। অ্যালবাট্রস রিসোর্টে আপনার অপেক্ষায় থাকলাম। ভালো থাকবেন স্যার!'
+              : "Allah Hafez, sir! It was so lovely talking with you. We'll be waiting to welcome you at Albatross Resort. Take care, sir!";
+          } else if (mood === 'complaint') {
+            reply = lang === 'bn'
+              ? 'আমি সত্যিই খুব দুঃখিত স্যার, আপনার এমন অভিজ্ঞতা হয়েছে শুনে আমার খুব খারাপ লাগছে। আপনার কথাটা আমাদের কাছে অনেক গুরুত্বপূর্ণ। দয়া করে এখনই আমাদের ম্যানেজারকে +8801715900807 নম্বরে কল বা হোয়াটসঅ্যাপ করুন, উনি নিজে বিষয়টা দেখবেন স্যার।'
+              : "I'm truly sorry, sir. I feel really bad that you had this experience, and your feedback matters a lot to us. Please call or WhatsApp our manager right now at +8801715900807, and he will personally take care of it, sir.";
+          } else if (mood === 'price' && !stay && !guestsAsked && !matched.length) {
+            const cheap = [...(ROOMS.length ? ROOMS : STATIC_ROOMS)].sort((a, b) => a.rate - b.rate).slice(0, 2);
+            showSuites = cheap;
+            reply = lang === 'bn'
+              ? `জি স্যার, আমি পুরোপুরি বুঝতে পারছি। আমাদের সবচেয়ে কম খরচের রুম ${cheap[0].nameBn}, প্রতি রাত মাত্র ${toBnDigits(cheap[0].rate)} টাকা${cheap[1] ? `, আর ${cheap[1].nameBn} ${toBnDigits(cheap[1].rate)} টাকা` : ''}। সব রুমই এসি স্যার। আর বিশেষ ছাড়ের জন্য রিসেপশনে কথা বললে ওনারা অবশ্যই চেষ্টা করবেন। স্যার, কোন তারিখে আসবেন?`
+              : `I completely understand, sir. Our most affordable room is the ${cheap[0].name} at just ${cheap[0].rate.toLocaleString()} taka per night${cheap[1] ? `, and the ${cheap[1].name} at ${cheap[1].rate.toLocaleString()} taka` : ''}. All rooms are AC, sir. For any special discount, our reception will surely try their best for you. Which date are you planning, sir?`;
+          }
+          else
 
           // 1. Greetings
           if (/^(hi|hello|hey|salam|assalamu|good morning|good evening|how are you|হ্যালো|হাই|সালাম|আসসালামু|কেমন আছেন)/i.test(lower) && clean.length < 45) {
@@ -1469,7 +1554,7 @@
               : "Of course, sir! Albatross Resort is in Kolatoli, right opposite Niribili Restaurant. We're very close to the beach, sir, Sugandha Beach is just a 10-minute walk! Come along Kolatoli Road towards Sugandha Point, and you'll find us across from Niribili Restaurant. We're about 1 kilometer from Dolphin Mor, and 2.6 kilometers from the airport. I've added a Google Maps link below, just tap it for directions, sir!";
           }
           // 6. Amenities (Wi-Fi, Parking, AC, Lift, Shuttle, Group packages)
-          else if (!answeringAc && /wifi|wi-fi|parking|\bac\b|air condition|\blift\b|elevator|shuttle|amenities|facilities|group|corporate|honeymoon|ওয়াইফাই|পার্কিং|এসি|লিফট|সুবিধা|প্যাকেজ/i.test(lower)) {
+          else if (!answeringAc && !stay && !guestsAsked && /wifi|wi-fi|parking|\bac\b|air condition|\blift\b|elevator|shuttle|amenities|facilities|group|corporate|honeymoon|ওয়াইফাই|পার্কিং|এসি|লিফট|সুবিধা|প্যাকেজ/i.test(lower)) {
             reply = lang === 'bn'
               ? 'জি স্যার, সব সুবিধাই আছে! প্রতিটি রুমে এসি, স্মার্ট টিভি, ফ্রি ওয়াইফাই আর প্রাইভেট বাথরুম। এছাড়া ফ্রি পার্কিং, লিফট, ২৪ ঘণ্টা রিসেপশন, লন্ড্রি, এয়ারপোর্ট শাটল, আর ফ্যামিলি, হানিমুন ও কর্পোরেট প্যাকেজও আছে স্যার।'
               : "Yes sir, we have everything you need! Every room has AC, a Smart TV, free Wi-Fi, and a private bathroom. We also have free parking, a lift, 24/7 reception, airport shuttle, and special family, honeymoon, and corporate packages.";
@@ -1520,7 +1605,7 @@
           // 11. Room availability / prices / recommendations
           else if (answeringAc || stay || guestsAsked || /room|suite|availab|price|rate|cost|stay|night|vip|deluxe|couple|family|ache|ase|hobe|tarikh|রুম|স্যুট|খালি|ভাড়া|দাম|কত|থাক|হবে|তারিখ/i.test(lower)) {
             let list = matched.length ? matched : ROOMS;
-            if (draft.acPref === 'nonac') list = [...list].sort((a, b) => a.rate - b.rate); // budget guest => cheapest first
+            if (draft.acPref === 'nonac' || draft.budget) list = [...list].sort((a, b) => a.rate - b.rate); // budget guest => cheapest first
             if (draft.guests) {
               const fit = list.filter(r => r.maxGuests >= draft.guests);
               list = fit.length ? fit : ROOMS.filter(r => r.maxGuests >= draft.guests);
@@ -1567,7 +1652,7 @@
               : `${soEn}${draft.guests ? `For ${draft.guests} guests, ` : ''}I'd suggest our ${top.name} at ${top.rate.toLocaleString()} taka per night.${alt ? ` We also have the ${alt.name} at ${alt.rate.toLocaleString()} taka per night.` : ''} ${askEn}`;
             if (!reply) reply = lang === 'bn'
               ? `${acBn}${acBn ? '' : `জি স্যার, ${when ? when + ' ' : ''}আমাদের রুম খালি আছে! `}${draft.guests ? `${toBnDigits(draft.guests)} জনের জন্য ` : 'আপনার জন্য '}আমাদের ${top.nameBn} খুব সুন্দর হবে${descOf(top, 'bn') ? ', ' + descOf(top, 'bn') : ''}, ${top.bedsBn}, প্রতি রাত মাত্র ${toBnDigits(top.rate)} টাকা।${alt ? ` আর ${alt.nameBn}ও আছে, প্রতি রাত ${toBnDigits(alt.rate)} টাকা।` : ''} ${askBn}`
-              : `${acEn}${acEn ? '' : `Yes sir, we have rooms available${when ? ' ' + when : ''}! `}${draft.guests ? `For ${draft.guests} guests, ` : ''}I think you'll really love our ${top.name}${descOf(top, 'en') ? ', ' + descOf(top, 'en') : ''}, with ${top.beds}, for up to ${top.maxGuests} guests, at just ${top.rate.toLocaleString()} taka per night.${alt ? ` We also have the ${alt.name} at ${alt.rate.toLocaleString()} taka per night.` : ''} ${askEn}`;
+              : `${acEn}${acEn ? '' : `Yes sir, we have rooms available${when ? ' ' + when : ''}! `}${draft.guests ? `For ${draft.guests} guests, ` : ''}I think you'll really love our ${top.name}${descOf(top, 'en') ? ', ' + descOf(top, 'en') : ''}, ${/bed/i.test(top.beds) ? `with ${top.beds}, ` : ''}${/guests/i.test(descOf(top, 'en') || '') ? '' : `for up to ${top.maxGuests} guests, `}at just ${top.rate.toLocaleString()} taka per night.${alt ? ` We also have the ${alt.name} at ${alt.rate.toLocaleString()} taka per night.` : ''} ${askEn}`;
           }
           // 12. General helpful response
           else {
@@ -1578,6 +1663,13 @@
 
           // Name given during booking? Female names => Ma'am
           if (!detectGenderCue(clean) && genderFromName(draft.name || (bookingObj && bookingObj.name))) setGuestTitle('mam');
+          const moodLine = MOOD_LINES[mood];
+          if (moodLine && !(soldOut || !ROOMS.length) && !(mood === 'price' && showSuites && !stay && !guestsAsked && !matched.length)) {
+            const rest = reply.replace(/^(?:জি স্যার, বলছি!|জি স্যার[,!]|Of course, sir!|Yes sir,)\s*/, '');
+            reply = pick(moodLine[lang === 'bn' ? 'bn' : 'en']) + ' ' + rest.charAt(0).toUpperCase() + rest.slice(1);
+          } else if (!mood) {
+            reply = varyOpening(reply, lang);
+          }
           reply = applyTitle(reply);
           addMsg('assistant', reply, lang);
           if (showSuites !== null) addSuitesCard(showSuites);
@@ -1794,6 +1886,7 @@
         }
 
         async function startCall() {
+          currentEmotion = 'warm';
           unlockBengaliAudio();
           callActive = true;
           isProcessingSpeech = true;
