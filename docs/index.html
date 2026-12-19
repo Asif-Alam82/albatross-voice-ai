@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <title>Albatross Resort · Bilingual Voice AI Concierge</title>
+    <meta
+      name="description"
+      content="Talk live in English or Bengali with Albatross Resort's Voice AI Concierge in Cox's Bazar to check room availability and request bookings."
+    />
+    <meta name="theme-color" content="#0E4D57" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230E4D57'/%3E%3Cpath d='M6 20c4-2.5 8-2.5 12 0s6 2.5 8 0M8 15c3-4 7-6 9.5-6 3 0 5 1.5 7 4' stroke='%23FFFDF9' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Hind+Siliguri:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --sand: #f7f3ec;
+        --sand-deep: #ede6da;
+        --surface: #fffdf9;
+        --teal-900: #09353c;
+        --teal-800: #0e4d57;
+        --teal-700: #166673;
+        --teal-100: #e3f0f2;
+        --gold: #c18742;
+        --ink-900: #162224;
+        --ink-500: #5d7073;
+        --danger-700: #9f2f2f;
+        --danger-100: #fbecec;
+        --success-700: #1f6b47;
+        --success-100: #e6f5ed;
+        --border: rgba(14, 77, 87, 0.13);
+        --shadow: 0 12px 32px rgba(14, 77, 87, 0.1);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        background: var(--sand);
+        background-image:
+          radial-gradient(circle at 12% 8%, rgba(193, 135, 66, 0.09), transparent 46%),
+          radial-gradient(circle at 88% 92%, rgba(14, 77, 87, 0.09), transparent 50%);
+        color: var(--ink-900);
+        font-family: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      button,
+      input {
+        font-family: inherit;
+      }
+
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 12px 16px;
+        background: rgba(247, 243, 236, 0.92);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: inherit;
+      }
+
+      .brand-mark {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        background: var(--teal-800);
+        color: var(--surface);
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+
+      .brand-name {
+        display: block;
+        font-family: 'Cormorant Garamond', Georgia, serif;
+        font-size: 1.25rem;
+        font-weight: 700;
+        line-height: 1.1;
+        color: var(--teal-900);
+      }
+
+      .brand-sub {
+        display: block;
+        font-size: 0.72rem;
+        color: var(--ink-500);
+      }
+
+      .status-pill {
+        padding: 7px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--teal-900);
+        font-size: 0.76rem;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .status-pill.soldout {
+        background: var(--danger-100);
+        color: var(--danger-700);
+        border-color: rgba(159, 47, 47, 0.28);
+      }
+
+      .app {
+        max-width: 960px;
+        margin: 0 auto;
+        padding: 16px 14px 28px;
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+
+      @media (min-width: 820px) {
+        .app {
+          grid-template-columns: 1fr 1.12fr;
+          padding: 24px 24px 36px;
+          gap: 24px;
+          align-items: start;
+        }
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 22px;
+        box-shadow: var(--shadow);
+      }
+
+      .voice-card {
+        padding: 22px 18px 18px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+      }
+
+      h1 {
+        margin: 0;
+        font-family: 'Cormorant Garamond', Georgia, serif;
+        font-size: 1.65rem;
+        line-height: 1.16;
+        color: var(--teal-900);
+      }
+
+      .subtitle {
+        margin: 6px 0 0;
+        font-size: 0.85rem;
+        color: var(--ink-500);
+        max-width: 36ch;
+      }
+
+      .orb-wrap {
+        position: relative;
+        width: 176px;
+        height: 176px;
+        margin: 14px 0 8px;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      #voice-orb {
+        width: 176px;
+        height: 176px;
+        display: block;
+      }
+
+      .orb-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: var(--surface);
+        pointer-events: none;
+        text-shadow: 0 2px 10px rgba(9, 53, 60, 0.35);
+      }
+
+      .orb-icon {
+        font-size: 1.7rem;
+      }
+
+      .orb-label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin-top: 2px;
+      }
+
+      .live-status {
+        min-height: 22px;
+        font-size: 0.84rem;
+        font-weight: 600;
+        color: var(--teal-800);
+        margin-bottom: 12px;
+      }
+
+      .controls-row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 8px;
+        width: 100%;
+      }
+
+      .btn-primary {
+        padding: 12px 22px;
+        border-radius: 999px;
+        border: none;
+        background: var(--teal-800);
+        color: var(--surface);
+        font-size: 0.92rem;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 8px 20px rgba(14, 77, 87, 0.24);
+      }
+
+      .btn-primary.active {
+        background: var(--danger-700);
+      }
+
+      .btn-secondary {
+        padding: 10px 16px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--sand);
+        color: var(--ink-900);
+        font-size: 0.84rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .lang-bar {
+        margin-top: 12px;
+        display: inline-flex;
+        padding: 4px;
+        border-radius: 999px;
+        background: var(--sand);
+        border: 1px solid var(--border);
+      }
+
+      .lang-btn {
+        border: none;
+        background: transparent;
+        padding: 6px 13px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: var(--ink-500);
+        cursor: pointer;
+      }
+
+      .lang-btn.active {
+        background: var(--surface);
+        color: var(--teal-900);
+        box-shadow: 0 2px 8px rgba(14, 77, 87, 0.08);
+      }
+
+      .chips {
+        margin-top: 14px;
+        padding-top: 12px;
+        border-top: 1px solid var(--border);
+        width: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 7px;
+      }
+
+      .chip {
+        padding: 7px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--sand);
+        color: var(--ink-900);
+        font-size: 0.78rem;
+        font-weight: 500;
+        cursor: pointer;
+      }
+
+      /* Transcript Panel */
+      .chat-card {
+        display: flex;
+        flex-direction: column;
+        height: 460px;
+        overflow: hidden;
+      }
+
+      @media (min-width: 820px) {
+        .chat-card {
+          height: 560px;
+        }
+      }
+
+      .chat-header {
+        padding: 13px 16px;
+        background: var(--sand-deep);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: var(--teal-900);
+      }
+
+      .chat-feed {
+        flex: 1;
+        overflow-y: auto;
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .msg {
+        max-width: 88%;
+        padding: 10px 14px;
+        border-radius: 15px;
+        font-size: 0.89rem;
+        line-height: 1.48;
+      }
+
+      .msg.assistant {
+        align-self: flex-start;
+        background: var(--sand);
+        border: 1px solid var(--border);
+        border-bottom-left-radius: 4px;
+      }
+
+      .msg.user {
+        align-self: flex-end;
+        background: var(--teal-800);
+        color: var(--surface);
+        border-bottom-right-radius: 4px;
+      }
+
+      .msg-tag {
+        font-size: 0.7rem;
+        font-weight: 700;
+        opacity: 0.68;
+        margin-bottom: 3px;
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+      }
+
+      .suite-box {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .suite-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 10px;
+        border-radius: 10px;
+        background: var(--sand);
+      }
+
+      .suite-item h4 {
+        margin: 0;
+        font-size: 0.84rem;
+        color: var(--teal-900);
+      }
+
+      .suite-item p {
+        margin: 2px 0 0;
+        font-size: 0.74rem;
+        color: var(--ink-500);
+      }
+
+      .suite-price {
+        text-align: right;
+        flex-shrink: 0;
+      }
+
+      .suite-price strong {
+        display: block;
+        font-size: 0.82rem;
+        color: var(--teal-900);
+      }
+
+      .mini-book {
+        margin-top: 4px;
+        padding: 5px 10px;
+        border-radius: 999px;
+        border: none;
+        background: var(--teal-800);
+        color: var(--surface);
+        font-size: 0.72rem;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .soldout-box {
+        padding: 11px 13px;
+        border-radius: 12px;
+        background: var(--danger-100);
+        color: var(--danger-700);
+        font-size: 0.85rem;
+        font-weight: 700;
+      }
+
+      .booking-box {
+        padding: 12px 14px;
+        border-radius: 14px;
+        background: var(--success-100);
+        border: 1px solid rgba(31, 107, 71, 0.24);
+        font-size: 0.82rem;
+      }
+
+      .wa-btn {
+        display: inline-block;
+        margin-top: 8px;
+        padding: 8px 14px;
+        border-radius: 999px;
+        background: #1f7a4c;
+        color: #fff;
+        text-decoration: none;
+        font-weight: 700;
+        font-size: 0.8rem;
+      }
+
+      .composer {
+        display: flex;
+        gap: 8px;
+        padding: 10px 12px;
+        border-top: 1px solid var(--border);
+        background: var(--surface);
+      }
+
+      .composer input {
+        flex: 1;
+        min-width: 0;
+        padding: 10px 14px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--sand);
+        font-size: 0.88rem;
+        outline: none;
+      }
+
+      .composer button {
+        padding: 0 18px;
+        border-radius: 999px;
+        border: none;
+        background: var(--teal-800);
+        color: var(--surface);
+        font-weight: 700;
+        font-size: 0.84rem;
+        cursor: pointer;
+      }
+
+      .footer {
+        text-align: center;
+        font-size: 0.76rem;
+        color: var(--ink-500);
+        padding: 0 16px 24px;
+      }
+
+      .footer a {
+        color: var(--teal-800);
+        font-weight: 600;
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="https://www.albatrossresort.com" target="_blank" rel="noreferrer">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M2 15c3-2 6-2 9 0s6 2 11 0" />
+            <path d="M4 11c2.5-3.5 6-5 8-5 2.5 0 4.5 1.2 6.5 3.2" />
+          </svg>
+        </div>
+        <div>
+          <span class="brand-name">Albatross Resort</span>
+          <span class="brand-sub">Cox's Bazar · Voice AI Concierge</span>
+        </div>
+      </a>
+      <button type="button" id="soldout-btn" class="status-pill">Rooms: Open</button>
+    </header>
+
+    <main class="app">
+      <section class="card voice-card">
+        <h1>Assalamu Alaikum.<br />Welcome to Albatross Resort.</h1>
+        <p class="subtitle">
+          Tap the orb and speak in <strong>English</strong> or <strong>বাংলা</strong> to check live room availability and book your stay.
+        </p>
+
+        <div class="orb-wrap" id="orb-trigger" role="button" tabindex="0" aria-label="Tap to talk with Albatross Resort AI">
+          <canvas id="voice-orb" width="352" height="352"></canvas>
+          <div class="orb-overlay">
+            <span class="orb-icon" id="orb-icon">🎙️</span>
+            <span class="orb-label" id="orb-label">Tap to Talk</span>
+          </div>
+        </div>
+
+        <div class="live-status" id="live-status">Tap the orb to start talking</div>
+
+        <div class="controls-row">
+          <button type="button" id="start-btn" class="btn-primary">Start Voice Call</button>
+          <button type="button" id="talk-now-btn" class="btn-secondary" style="display: none;">Speak Now</button>
+        </div>
+
+        <div class="lang-bar" role="group" aria-label="Voice language">
+          <button type="button" class="lang-btn active" data-lang="auto">Auto</button>
+          <button type="button" class="lang-btn" data-lang="en-US">English</button>
+          <button type="button" class="lang-btn" data-lang="bn-BD">বাংলা</button>
+        </div>
+
+        <div class="chips">
+          <button type="button" class="chip" data-q="Do you have rooms available for tonight for 2 guests?">Rooms tonight (EN)</button>
+          <button type="button" class="chip" data-q="আজকে ৪ জনের জন্য ফ্যামিলি রুম খালি আছে?">ফ্যামিলি রুম? (বাংলা)</button>
+          <button type="button" class="chip" data-q="I want to book a Couple Deluxe Suite for tomorrow.">Book Couple Suite</button>
+          <button type="button" class="chip" data-q="রেস্টুরেন্ট এবং বিচ থেকে দূরত্ব কতটুকু?">রেস্টুরেন্ট ও বিচ</button>
+        </div>
+      </section>
+
+      <section class="card chat-card">
+        <div class="chat-header">
+          <span>Live Conversation</span>
+          <span style="font-weight: 500; opacity: 0.78;">portal.albatrossresort.com</span>
+        </div>
+        <div class="chat-feed" id="chat-feed" aria-live="polite"></div>
+        <form class="composer" id="chat-form">
+          <input id="chat-input" type="text" placeholder="Speak or type in English / বাংলা..." autocomplete="off" />
+          <button type="submit">Send</button>
+        </form>
+      </section>
+    </main>
+
+    <footer class="footer">
+      Kalatali Road, near Sugandha Point, Cox's Bazar · 24/7 Reception:
+      <a href="tel:+8801715900807">+8801715900807</a> ·
+      <a href="https://www.albatrossresort.com" target="_blank" rel="noreferrer">www.albatrossresort.com</a>
+    </footer>
+
+    <script>
+      (() => {
+        const ROOMS = [
+          { id: 'premium-vip-family', name: 'Premium VIP Family Suite', nameBn: 'প্রিমিয়াম ভিআইপি ফ্যামিলি স্যুট', beds: '2 large beds', bedsBn: '২টি বড় বেড', maxGuests: 4, rate: 7500, units: 3 },
+          { id: 'premium-vip-couple', name: 'Premium VIP Couple Suite', nameBn: 'প্রিমিয়াম ভিআইপি কাপল স্যুট', beds: '1 king bed', bedsBn: '১টি কিং বেড', maxGuests: 2, rate: 6000, units: 4 },
+          { id: 'family-deluxe', name: 'Family Deluxe Suite', nameBn: 'ফ্যামিলি ডিলাক্স স্যুট', beds: '2 beds', bedsBn: '২টি বেড', maxGuests: 4, rate: 4800, units: 5 },
+          { id: 'couple-deluxe', name: 'Couple Deluxe Suite', nameBn: 'কাপল ডিলাক্স স্যুট', beds: '1 king bed', bedsBn: '১টি কিং বেড', maxGuests: 2, rate: 3500, units: 6 }
+        ];
+
+        let soldOut = false;
+        let callActive = false;
+        let orbState = 'idle'; // idle | listening | speaking
+        let preferredLang = 'auto';
+        let lastLang = 'en';
+        let draft = {};
+        let phase = 0;
+
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        let recognizing = false;
+
+        const canvas = document.getElementById('voice-orb');
+        const ctx = canvas.getContext('2d');
+        const orbTrigger = document.getElementById('orb-trigger');
+        const orbIcon = document.getElementById('orb-icon');
+        const orbLabel = document.getElementById('orb-label');
+        const liveStatus = document.getElementById('live-status');
+        const startBtn = document.getElementById('start-btn');
+        const talkNowBtn = document.getElementById('talk-now-btn');
+        const soldOutBtn = document.getElementById('soldout-btn');
+        const chatFeed = document.getElementById('chat-feed');
+        const chatForm = document.getElementById('chat-form');
+        const chatInput = document.getElementById('chat-input');
+
+        // Animate liquid coastal orb
+        function drawOrb() {
+          const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
+          ctx.clearRect(0, 0, w, h);
+          const speed = orbState === 'speaking' ? 0.055 : orbState === 'listening' ? 0.038 : 0.016;
+          phase += speed;
+          const amp = orbState === 'speaking' ? 14 : orbState === 'listening' ? 9 : 2.5;
+
+          for (let i = 0; i < 3; i++) {
+            ctx.beginPath();
+            ctx.arc(cx, cy, 108 + i * 20 + Math.sin(phase + i * 1.3) * amp * 0.65, 0, Math.PI * 2);
+            ctx.strokeStyle = orbState === 'speaking'
+              ? `rgba(193,135,66,${0.28 - i * 0.08})`
+              : `rgba(14,77,87,${0.22 - i * 0.06})`;
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+          }
+
+          ctx.beginPath();
+          const pts = 56;
+          for (let i = 0; i <= pts; i++) {
+            const a = (i / pts) * Math.PI * 2;
+            const r = 92 + Math.sin(a * 3 + phase * 2) * amp * 0.65 + Math.cos(a * 5 - phase) * amp * 0.35;
+            const x = cx + Math.cos(a) * r;
+            const y = cy + Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+
+          const g = ctx.createRadialGradient(cx - 28, cy - 30, 12, cx, cy, 120);
+          if (orbState === 'speaking') {
+            g.addColorStop(0, '#d89d58');
+            g.addColorStop(0.55, '#156774');
+            g.addColorStop(1, '#09353c');
+          } else if (orbState === 'listening') {
+            g.addColorStop(0, '#2a8f9e');
+            g.addColorStop(0.6, '#0e4d57');
+            g.addColorStop(1, '#072a30');
+          } else {
+            g.addColorStop(0, '#1d717e');
+            g.addColorStop(0.65, '#0e4d57');
+            g.addColorStop(1, '#082f35');
+          }
+          ctx.fillStyle = g;
+          ctx.fill();
+          requestAnimationFrame(drawOrb);
+        }
+        requestAnimationFrame(drawOrb);
+
+        function setState(state, statusText) {
+          orbState = state;
+          const map = {
+            idle: ['🎙️', callActive ? 'Tap to Speak' : 'Tap to Talk'],
+            listening: ['👂', 'Listening…'],
+            speaking: ['🔊', 'Speaking']
+          };
+          orbIcon.textContent = map[state][0];
+          orbLabel.textContent = map[state][1];
+          if (statusText) liveStatus.textContent = statusText;
+          talkNowBtn.style.display = callActive ? 'inline-block' : 'none';
+        }
+
+        function esc(s) {
+          return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        function addMsg(role, text, lang) {
+          const el = document.createElement('div');
+          el.className = `msg ${role}`;
+          el.innerHTML = `<div class="msg-tag"><span>${role === 'assistant' ? 'Albatross Concierge' : 'You'}</span><span>${lang === 'bn' ? 'বাংলা' : 'EN'}</span></div><div>${esc(text)}</div>`;
+          chatFeed.appendChild(el);
+          chatFeed.scrollTop = chatFeed.scrollHeight;
+        }
+
+        function addSuitesCard(rooms) {
+          const box = document.createElement('div');
+          if (!rooms.length) {
+            box.className = 'soldout-box';
+            box.textContent = 'Sorry sir, no room available for these dates.';
+          } else {
+            box.className = 'suite-box';
+            box.innerHTML = rooms.map(r => `
+              <div class="suite-item">
+                <div>
+                  <h4>${esc(r.name)}</h4>
+                  <p>${esc(r.beds)} · Up to ${r.maxGuests} guests · ${r.units} left</p>
+                </div>
+                <div class="suite-price">
+                  <strong>BDT ${r.rate.toLocaleString()}/night</strong>
+                  <button type="button" class="mini-book" data-room="${esc(r.name)}">Book</button>
+                </div>
+              </div>
+            `).join('');
+            box.querySelectorAll('.mini-book').forEach(b => {
+              b.addEventListener('click', () => processUserText(`I want to book the ${b.getAttribute('data-room')}.`));
+            });
+          }
+          chatFeed.appendChild(box);
+          chatFeed.scrollTop = chatFeed.scrollHeight;
+        }
+
+        function addBookingCard(b) {
+          const box = document.createElement('div');
+          box.className = 'booking-box';
+          box.innerHTML = `
+            <div><strong>Booking Logged: ${esc(b.id)}</strong></div>
+            <div>${esc(b.room.name)} · BDT ${b.room.rate.toLocaleString()}/night</div>
+            <div>Guest: ${esc(b.name)} · Phone: ${esc(b.phone)}</div>
+            <a class="wa-btn" href="${b.waUrl}" target="_blank" rel="noreferrer">Confirm on WhatsApp (+8801715900807) →</a>
+          `;
+          chatFeed.appendChild(box);
+          chatFeed.scrollTop = chatFeed.scrollHeight;
+        }
+
+        function detectLang(text) {
+          if (/[\u0980-\u09FF]/.test(text)) return 'bn';
+          if (/\b(kemon|achen|room ache|khali|koto|taka|ami|amra|bhai|dorkar|lagbe)\b/i.test(text) && !/\b(room available|book|price|hello)\b/i.test(text)) return 'bn';
+          return 'en';
+        }
+
+        function pickVoice(lang) {
+          const voices = window.speechSynthesis?.getVoices?.() || [];
+          if (!voices.length) return null;
+          if (lang === 'bn') {
+            return voices.find(v => v.lang.toLowerCase().startsWith('bn-bd')) ||
+                   voices.find(v => v.lang.toLowerCase().startsWith('bn')) || null;
+          }
+          return voices.find(v => /en/i.test(v.lang) && /female|samantha|aria|jenny|google us english|zira/i.test(v.name)) ||
+                 voices.find(v => v.lang.toLowerCase().startsWith('en')) || voices[0];
+        }
+
+        function speak(text, lang) {
+          return new Promise(resolve => {
+            if (!('speechSynthesis' in window)) {
+              resolve();
+              return;
+            }
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = lang === 'bn' ? 'bn-BD' : 'en-US';
+            const v = pickVoice(lang);
+            if (v) u.voice = v;
+            u.rate = 1.0;
+            u.pitch = 1.04;
+            u.onstart = () => setState('speaking', lang === 'bn' ? 'বাংলায় উত্তর দিচ্ছে… (থামাতে ট্যাপ করুন)' : 'Speaking… (tap orb to interrupt)');
+            u.onend = () => resolve();
+            u.onerror = () => resolve();
+            window.speechSynthesis.speak(u);
+          });
+        }
+
+        function matchRooms(text) {
+          if (soldOut) return [];
+          const t = text.toLowerCase();
+          if ((t.includes('vip') || t.includes('premium') || t.includes('ভিআইপি')) && (t.includes('family') || t.includes('ফ্যামিলি'))) return ROOMS.filter(r => r.id === 'premium-vip-family');
+          if ((t.includes('vip') || t.includes('premium') || t.includes('ভিআইপি')) && (t.includes('couple') || t.includes('কাপল'))) return ROOMS.filter(r => r.id === 'premium-vip-couple');
+          if ((t.includes('deluxe') || t.includes('ডিলাক্স')) && (t.includes('family') || t.includes('ফ্যামিলি'))) return ROOMS.filter(r => r.id === 'family-deluxe');
+          if ((t.includes('deluxe') || t.includes('ডিলাক্স')) && (t.includes('couple') || t.includes('কাপল'))) return ROOMS.filter(r => r.id === 'couple-deluxe');
+          if (t.includes('family') || t.includes('ফ্যামিলি') || t.includes('পরিবার') || t.includes('4') || t.includes('৪')) return ROOMS.filter(r => r.id.includes('family'));
+          if (t.includes('couple') || t.includes('কাপল') || t.includes('honeymoon')) return ROOMS.filter(r => r.id.includes('couple'));
+          return ROOMS;
+        }
+
+        async function processUserText(text) {
+          const clean = text.trim();
+          if (!clean) return;
+          stopListening();
+          window.speechSynthesis?.cancel();
+
+          const lang = detectLang(clean);
+          lastLang = lang;
+          addMsg('user', clean, lang);
+
+          const lower = clean.toLowerCase();
+          const phoneMatch = clean.match(/(\+?8801\d{9}|01\d{9}|\+?\d{10,14})/);
+          const nameMatch = clean.match(/(?:my name is|i am|this is|name[:\s]+)\s*([A-Za-z][A-Za-z .'-]{1,30})/i) || clean.match(/(?:আমার নাম|আমি)\s+([^\d,।!?]{2,25})/);
+          if (phoneMatch) draft.phone = phoneMatch[1];
+          if (nameMatch) draft.name = nameMatch[1].trim();
+          const matched = matchRooms(clean);
+          if (matched.length === 1) draft.room = matched[0];
+
+          let reply = '';
+          let showSuites = null;
+          let bookingObj = null;
+
+          if (/^(hi|hello|hey|salam|assalamu|হ্যালো|সালাম|আসসালামু)/i.test(lower) && clean.length < 35) {
+            reply = lang === 'bn'
+              ? 'আসসালামু আলাইকুম। অ্যালবাট্রস রিসোর্টে স্বাগতম! আজ কীভাবে আপনাকে সাহায্য করতে পারি?'
+              : 'Assalamu Alaikum. Welcome to Albatross Resort. How may I help you today?';
+          } else if (/restaurant|food|breakfast|lunch|dinner|খাবার|রেস্টুরেন্ট|নাস্তা/i.test(lower)) {
+            reply = lang === 'bn'
+              ? 'আমাদের গ্রাউন্ড ফ্লোরে ঝাউবন রেস্টুরেন্ট রয়েছে, যেখানে বাংলাদেশি, চাইনিজ, ইন্ডিয়ান ও ফাস্ট ফুড পাওয়া যায় এবং রুম সার্ভিস আছে। নাস্তা ৭টা–১০টা, দুপুর ১টা–৪টা এবং রাত ৮টা–১১টা।'
+              : 'Our ground-floor Jhawban Restaurant serves Bangladeshi, Chinese, Indian, and fast food with room service. Breakfast is 7 to 10 AM, lunch 1 to 4 PM, and dinner 8 to 11 PM.';
+          } else if (/location|where|beach|distance|কোথায়|ঠিকানা|বিচ|সমুদ্র/i.test(lower)) {
+            reply = lang === 'bn'
+              ? 'অ্যালবাট্রস রিসোর্ট কক্সবাজারের কলাতলী রোডে সুগন্ধা পয়েন্টের কাছে, সমুদ্র সৈকত থেকে মাত্র ১০ মিনিটের হাঁটা দূরত্বে।'
+              : "Albatross Resort is on Kalatali Road near Sugandha Point in Cox's Bazar, about a 10-minute walk from the sea beach.";
+          } else if (soldOut) {
+            reply = lang === 'bn'
+              ? 'দুঃখিত স্যার, কোনো রুম খালি নেই। অন্য কোনো তারিখের জন্য কি চেক করব?'
+              : 'Sorry sir, no room available. Would you like me to check another date?';
+            showSuites = [];
+          } else if ((draft.awaitingBooking || /book|reserve|confirm|বুক|রিজার্ভ/i.test(lower)) && draft.phone) {
+            const chosen = draft.room || matched[0] || ROOMS[3];
+            const id = 'ALB-' + Math.random().toString(36).slice(2, 7).toUpperCase();
+            const waText = encodeURIComponent(`Assalamu Alaikum Albatross Resort!\nBooking Request ${id}\nGuest: ${draft.name || 'Guest'}\nPhone: ${draft.phone}\nRoom: ${chosen.name}\nRate: BDT ${chosen.rate}/night`);
+            bookingObj = { id, room: chosen, name: draft.name || 'Valued Guest', phone: draft.phone, waUrl: `https://wa.me/8801715900807?text=${waText}` };
+            draft = {};
+            reply = lang === 'bn'
+              ? `ধন্যবাদ ${bookingObj.name}! আপনার বুকিং রিকোয়েস্ট ${id} (${chosen.nameBn}) আমাদের ফ্রন্ট ডেস্কে নথিভুক্ত হয়েছে। নিচের হোয়াটসঅ্যাপ বাটনে ট্যাপ করে কনফার্ম করতে পারেন।`
+              : `Thank you ${bookingObj.name}! Your booking request ${id} for the ${chosen.name} is logged with our front desk. Tap Confirm on WhatsApp below to finalize.`;
+          } else if (/book|reserve|বুক|রিজার্ভ/i.test(lower)) {
+            const top = matched[0] || ROOMS[0];
+            draft.room = top;
+            draft.awaitingBooking = true;
+            showSuites = matched;
+            reply = lang === 'bn'
+              ? `আমাদের ${top.nameBn} খালি আছে (প্রতি রাত ${top.rate} টাকা)। বুকিং রিকোয়েস্ট নিতে দয়া করে আপনার নাম এবং ফোন নম্বর বলুন।`
+              : `Our ${top.name} is available at BDT ${top.rate.toLocaleString()} per night. To place your booking request, please tell me your name and phone number.`;
+          } else {
+            const top = matched[0] || ROOMS[0];
+            const alt = matched[1];
+            showSuites = matched;
+            reply = lang === 'bn'
+              ? `আপনার জন্য আমাদের ${top.nameBn} খালি আছে (${top.bedsBn}, প্রতি রাত ${top.rate} টাকা)।${alt ? ` এছাড়া ${alt.nameBn} রয়েছে ${alt.rate} টাকায়।` : ''} আপনি কি বুক করতে চান?`
+              : `I recommend our ${top.name} (${top.beds}) at BDT ${top.rate.toLocaleString()} per night.${alt ? ` We also have the ${alt.name} at BDT ${alt.rate.toLocaleString()} per night.` : ''} Would you like to book one?`;
+          }
+
+          addMsg('assistant', reply, lang);
+          if (showSuites !== null) addSuitesCard(showSuites);
+          if (bookingObj) addBookingCard(bookingObj);
+
+          await speak(reply, lang);
+          if (callActive) {
+            setTimeout(() => startListening(), 250);
+          } else {
+            setState('idle', 'Tap the orb to talk');
+          }
+        }
+
+        function startListening() {
+          if (!SpeechRecognition) {
+            setState('idle', 'Speech recognition unavailable — use buttons or type below');
+            return;
+          }
+          if (recognizing) return;
+
+          let finalTranscript = '';
+          recognition = new SpeechRecognition();
+          recognition.continuous = false;
+          recognition.interimResults = true;
+          recognition.lang = preferredLang === 'auto' ? (lastLang === 'bn' ? 'bn-BD' : 'en-US') : preferredLang;
+
+          recognition.onstart = () => {
+            recognizing = true;
+            setState('listening', recognition.lang === 'bn-BD' ? 'শুনছি (বাংলা)… বলুন' : 'Listening… speak now');
+          };
+
+          recognition.onresult = (e) => {
+            let interim = '';
+            for (let i = e.resultIndex; i < e.results.length; i++) {
+              const t = e.results[i][0].transcript;
+              if (e.results[i].isFinal) finalTranscript += t;
+              else interim += t;
+            }
+            if (interim) liveStatus.textContent = `"${interim}"`;
+          };
+
+          recognition.onerror = (e) => {
+            recognizing = false;
+            if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+              callActive = false;
+              startBtn.classList.remove('active');
+              startBtn.textContent = 'Start Voice Call';
+              setState('idle', 'Please allow Microphone permission in Chrome settings');
+            } else if (callActive && e.error === 'no-speech') {
+              setState('idle', 'No voice heard — tap orb or "Speak Now"');
+            } else {
+              setState('idle', `Mic pause (${e.error}) — tap orb to speak`);
+            }
+          };
+
+          recognition.onend = () => {
+            recognizing = false;
+            const spoken = finalTranscript.trim();
+            if (spoken) {
+              processUserText(spoken);
+            } else if (callActive && orbState === 'listening') {
+              setState('idle', 'Tap orb or "Speak Now" to reply');
+            }
+          };
+
+          try {
+            recognition.start();
+          } catch {
+            recognizing = false;
+          }
+        }
+
+        function stopListening() {
+          if (recognition) {
+            try { recognition.abort(); } catch {}
+            recognition = null;
+          }
+          recognizing = false;
+        }
+
+        async function startCall() {
+          callActive = true;
+          startBtn.classList.add('active');
+          startBtn.textContent = 'End Voice Call';
+          const welcome = 'Assalamu Alaikum. Welcome to Albatross Resort. How may I help you today?';
+          if (!chatFeed.children.length) addMsg('assistant', welcome, 'en');
+          await speak(welcome, 'en');
+          if (callActive) startListening();
+        }
+
+        function endCall() {
+          callActive = false;
+          startBtn.classList.remove('active');
+          startBtn.textContent = 'Start Voice Call';
+          window.speechSynthesis?.cancel();
+          stopListening();
+          setState('idle', 'Call ended · Tap orb anytime to start again');
+        }
+
+        startBtn.addEventListener('click', () => (callActive ? endCall() : startCall()));
+        talkNowBtn.addEventListener('click', () => {
+          window.speechSynthesis?.cancel();
+          stopListening();
+          startListening();
+        });
+        orbTrigger.addEventListener('click', () => {
+          if (!callActive) startCall();
+          else if (orbState === 'speaking') {
+            window.speechSynthesis?.cancel();
+            startListening();
+          } else if (!recognizing) {
+            startListening();
+          }
+        });
+
+        soldOutBtn.addEventListener('click', () => {
+          soldOut = !soldOut;
+          soldOutBtn.textContent = soldOut ? 'Rooms: Sold Out' : 'Rooms: Open';
+          soldOutBtn.classList.toggle('soldout', soldOut);
+        });
+
+        document.querySelectorAll('.lang-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            preferredLang = btn.getAttribute('data-lang');
+            if (recognizing) {
+              stopListening();
+              startListening();
+            }
+          });
+        });
+
+        document.querySelectorAll('.chip').forEach(c => {
+          c.addEventListener('click', () => processUserText(c.getAttribute('data-q')));
+        });
+
+        chatForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const val = chatInput.value.trim();
+          if (!val) return;
+          chatInput.value = '';
+          processUserText(val);
+        });
+
+        if ('speechSynthesis' in window) window.speechSynthesis.onvoiceschanged = () => {};
+      })();
+    </script>
+  </body>
+</html>

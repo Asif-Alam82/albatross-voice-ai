@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: albatross-voice-ai
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOTEL_WEBSITE_URL
+        value: https://www.albatrossresort.com
+      - key: PORTAL_BASE_URL
+        value: https://portal.albatrossresort.com
+      - key: OPENAI_REALTIME_MODEL
+        value: gpt-4o-realtime-preview
+      - key: OPENAI_REALTIME_VOICE
+        value: shimmer
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: PORTAL_AVAILABILITY_ENDPOINT
+        sync: false
+      - key: PORTAL_BOOKING_ENDPOINT
+        sync: false
+      - key: PORTAL_API_KEY
+        sync: false

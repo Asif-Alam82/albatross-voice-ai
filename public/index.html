@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Albatross Resort · Bilingual Voice AI Concierge</title>
+    <meta
+      name="description"
+      content="Interactive English and Bengali Voice AI Concierge for Hotel Albatross Resort, Cox's Bazar. Check live room availability and request bookings by voice."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Hind+Siliguri:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230E4D57'/%3E%3Cpath d='M6 20c4-2.5 8-2.5 12 0s6 2.5 8 0M8 15c3-4 7-6 9.5-6 3 0 5 1.5 7 4' stroke='%23FFFDF9' stroke-width='2.2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="https://www.albatrossresort.com" target="_blank" rel="noreferrer">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 15c3-2 6-2 9 0s6 2 11 0" />
+            <path d="M4 11c2.5-3.5 6-5 8-5 2.5 0 4.5 1.2 6.5 3.2" />
+            <path d="M12 6c1.5-2 3.8-3 6-3" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">Albatross Resort</span>
+          <span class="brand-sub">Voice Concierge · Sugandha Point, Cox's Bazar</span>
+        </div>
+      </a>
+
+      <div class="topbar-actions">
+        <div class="mode-badge" id="engine-badge" title="Voice Engine Status">
+          <span class="mode-dot" id="engine-dot"></span>
+          <span id="engine-label">Interactive Voice Ready</span>
+        </div>
+        <button type="button" class="btn-outline" id="open-drawer-btn">
+          <span>Portal &amp; Rooms</span>
+          <span id="bookings-count-badge" aria-label="Booking requests count">(0)</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left: Interactive Voice Orb -->
+      <section class="voice-stage" aria-label="Voice AI Concierge">
+        <h1 class="welcome-title">Assalamu Alaikum.<br />Welcome to Albatross Resort.</h1>
+        <p class="welcome-subtitle">
+          Speak naturally in <strong>English</strong> or <strong>বাংলা</strong> to check live room availability and request your stay.
+        </p>
+
+        <div class="orb-container" id="orb-trigger" role="button" tabindex="0" aria-label="Start or interrupt voice conversation">
+          <canvas id="voice-orb" width="448" height="448"></canvas>
+          <div class="orb-center-label">
+            <span class="orb-icon" id="orb-icon">🎙️</span>
+            <span class="orb-state-text" id="orb-state-text">Tap to Speak</span>
+          </div>
+        </div>
+
+        <div class="voice-status-line" id="voice-status-line">
+          Ready · Click below to hear the welcome greeting
+        </div>
+
+        <div class="voice-controls">
+          <button type="button" class="btn-primary" id="start-voice-btn">
+            <span id="start-voice-label">Start Voice Concierge</span>
+          </button>
+          <button type="button" class="btn-secondary" id="interrupt-btn" style="display: none;">
+            Interrupt / Speak
+          </button>
+        </div>
+
+        <div class="lang-switcher" role="group" aria-label="Preferred speech recognition language">
+          <button type="button" class="lang-btn active" data-lang="auto">Auto (EN / বাংলা)</button>
+          <button type="button" class="lang-btn" data-lang="en-US">English</button>
+          <button type="button" class="lang-btn" data-lang="bn-BD">বাংলা</button>
+        </div>
+
+        <div class="quick-prompts">
+          <div class="quick-prompts-label">Try asking by voice or tap</div>
+          <div class="prompt-chips">
+            <button type="button" class="chip" data-prompt="Do you have any rooms available for tonight for 2 guests?">
+              Rooms for tonight (EN)
+            </button>
+            <button type="button" class="chip" data-prompt="আজকে ৪ জনের জন্য ফ্যামিলি রুম খালি আছে?">
+              ফ্যামিলি রুম খালি আছে? (বাংলা)
+            </button>
+            <button type="button" class="chip" data-prompt="I want to book a Premium VIP Couple Suite for tomorrow.">
+              Book VIP Couple Suite
+            </button>
+            <button type="button" class="chip" data-prompt="রেস্টুরেন্ট এবং বিচ থেকে দূরত্ব কতটুকু?">
+              রেস্টুরেন্ট ও বিচ দূরত্ব
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Live Transcript, Room Recommendations & Booking Confirmation -->
+      <section class="conversation-panel" aria-label="Live Conversation and Room Availability">
+        <div class="panel-header">
+          <h2 class="panel-title">Live Concierge Transcript</h2>
+          <span class="panel-meta" id="portal-sync-meta">portal.albatrossresort.com</span>
+        </div>
+
+        <div class="transcript-feed" id="transcript-feed" aria-live="polite">
+          <!-- Messages & availability cards rendered here -->
+        </div>
+
+        <form class="composer" id="chat-form">
+          <input
+            type="text"
+            id="chat-input"
+            placeholder="Speak or type in English / বাংলা লিখুন..."
+            autocomplete="off"
+          />
+          <button type="submit" id="chat-send-btn">Send</button>
+        </form>
+      </section>
+    </main>
+
+    <footer class="hotel-strip">
+      <span>
+        Kalatali Road, near Sugandha Point, Cox's Bazar · 24/7 Reception:
+        <a href="tel:+8801715900807">+8801715900807</a>
+      </span>
+      <span>
+        <a href="https://www.albatrossresort.com" target="_blank" rel="noreferrer">www.albatrossresort.com</a>
+        ·
+        <a href="https://portal.albatrossresort.com" target="_blank" rel="noreferrer">portal.albatrossresort.com</a>
+      </span>
+    </footer>
+
+    <!-- Front Desk & Portal Sync Drawer -->
+    <div class="drawer-backdrop" id="drawer-backdrop"></div>
+    <aside class="drawer" id="frontdesk-drawer" aria-label="Portal and Room Inventory Controls">
+      <div class="drawer-header">
+        <h2>Portal &amp; Front Desk</h2>
+        <button type="button" class="icon-close" id="close-drawer-btn" aria-label="Close drawer">&times;</button>
+      </div>
+
+      <div class="drawer-tabs">
+        <button type="button" class="drawer-tab active" data-tab="inventory">Rooms</button>
+        <button type="button" class="drawer-tab" data-tab="bookings">Bookings</button>
+        <button type="button" class="drawer-tab" data-tab="phone">Phone &amp; SIP</button>
+        <button type="button" class="drawer-tab" data-tab="portal">Portal</button>
+      </div>
+
+      <div class="drawer-body">
+        <!-- Tab 1: Room Inventory -->
+        <div class="drawer-section active" id="tab-inventory">
+          <p style="margin-top: 0; font-size: 0.83rem; color: var(--ink-500);">
+            Toggle live room availability to test recommendations or verify the
+            <strong>"Sorry sir, no room available."</strong> voice response.
+          </p>
+          <div class="sold-out-controls">
+            <button type="button" class="btn-secondary" id="simulate-soldout-btn" style="flex: 1;">
+              Mark All Sold Out
+            </button>
+            <button type="button" class="btn-secondary" id="restore-rooms-btn" style="flex: 1;">
+              Restore Availability
+            </button>
+          </div>
+          <div id="inventory-list"></div>
+        </div>
+
+        <!-- Tab 2: Booking Requests -->
+        <div class="drawer-section" id="tab-bookings">
+          <div id="bookings-list"></div>
+        </div>
+
+        <!-- Tab 3: Phone & SIP Hotline -->
+        <div class="drawer-section" id="tab-phone">
+          <form id="telephony-config-form">
+            <div class="form-group">
+              <label for="hotline-number-input">Hotel AI Hotline Number</label>
+              <input type="text" id="hotline-number-input" placeholder="e.g. 09612345678 or +8801715900807" />
+            </div>
+            <div id="hotline-validation-box" style="margin-bottom: 12px; font-size: 0.8rem;"></div>
+            <button type="submit" class="btn-primary" style="width: 100%; padding: 9px 16px;">
+              Validate &amp; Save Hotline
+            </button>
+          </form>
+
+          <hr style="border: none; border-top: 1px solid var(--border); margin: 18px 0;" />
+
+          <h3 style="margin: 0 0 6px; font-size: 0.88rem; color: var(--teal-900);">
+            Twilio / SIP Trunk Incoming Call Webhook
+          </h3>
+          <p style="margin: 0 0 8px; font-size: 0.78rem; color: var(--ink-500);">
+            Point your Twilio Voice number or Bangladesh 096 SIP trunk (via Twilio Elastic SIP) to:
+          </p>
+          <div class="code-snippet" id="webhook-url-snippet"></div>
+
+          <div style="margin-top: 12px;">
+            <button type="button" class="btn-secondary" id="simulate-call-btn" style="width: 100%;">
+              Simulate Incoming Phone Call
+            </button>
+            <pre class="code-snippet" id="simulate-call-output" style="display: none; margin-top: 10px;"></pre>
+          </div>
+
+          <h3 style="margin: 18px 0 8px; font-size: 0.88rem; color: var(--teal-900);">Recent Phone Calls</h3>
+          <div id="call-logs-list"></div>
+        </div>
+
+        <!-- Tab 4: Portal API & Website Embed -->
+        <div class="drawer-section" id="tab-portal">
+          <form id="portal-config-form">
+            <div class="form-group">
+              <label for="portal-base-url">Hotel Software / Portal URL</label>
+              <input type="url" id="portal-base-url" placeholder="https://portal.albatrossresort.com" />
+            </div>
+            <div class="form-group">
+              <label for="portal-avail-endpoint">Live Availability API Endpoint (GET)</label>
+              <input
+                type="url"
+                id="portal-avail-endpoint"
+                placeholder="https://portal.albatrossresort.com/api/availability"
+              />
+            </div>
+            <div class="form-group">
+              <label for="portal-booking-endpoint">Booking Request Webhook / API (POST)</label>
+              <input
+                type="url"
+                id="portal-booking-endpoint"
+                placeholder="https://portal.albatrossresort.com/api/bookings"
+              />
+            </div>
+            <div class="form-group">
+              <label for="portal-api-key">Portal API Key / Bearer Token (optional)</label>
+              <input type="password" id="portal-api-key" placeholder="Leave blank to keep existing key" />
+            </div>
+            <button type="submit" class="btn-primary" style="width: 100%; padding: 10px 16px;">
+              Save Portal Connection
+            </button>
+            <p id="portal-save-status" style="font-size: 0.8rem; color: var(--success-700); margin-top: 8px;"></p>
+          </form>
+
+          <hr style="border: none; border-top: 1px solid var(--border); margin: 20px 0;" />
+
+          <h3 style="margin: 0 0 8px; font-size: 0.9rem; color: var(--teal-900);">
+            Embed on www.albatrossresort.com
+          </h3>
+          <p style="margin: 0 0 10px; font-size: 0.8rem; color: var(--ink-500);">
+            Paste this single line before <code>&lt;/body&gt;</code> on your hotel website to add the floating Voice Concierge button:
+          </p>
+          <div class="code-snippet" id="embed-snippet"></div>
+        </div>
+      </div>
+    </aside>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
