@@ -685,6 +685,11 @@
         let availabilitySnapshot = null;
         let snapshotLoadedAt = 0;
         let availabilitySource = 'static';
+        // Preload availability snapshot in the background so room answers are instant (0 ms wait)
+        fetch(`availability.json?t=${Date.now()}`, { cache: 'no-store' })
+          .then(r => (r.ok ? r.json() : null))
+          .then(j => { if (j) { availabilitySnapshot = j; snapshotLoadedAt = Date.now(); } })
+          .catch(() => {});
 
         async function fetchLivePortalRooms(guests = 2, checkIn = null, checkOut = null) {
           if (soldOut) return [];
@@ -719,11 +724,11 @@
               };
             });
 
-          // 1) Direct live API (works the moment the website allows cross-site access)
+          // 1) Direct live API (short timeout so CORS-blocked requests never delay the reply)
           if (!directApiBlocked) {
             try {
               const ctrl = new AbortController();
-              const t = setTimeout(() => ctrl.abort(), 3500);
+              const t = setTimeout(() => ctrl.abort(), 800);
               const res = await fetch(`${LIVE_API}?check_in=${ci}&check_out=${co}&guests=${guests}`, { signal: ctrl.signal });
               clearTimeout(t);
               if (res.ok) {
@@ -1899,7 +1904,7 @@
             }
             // If Android closed the mic after the guest finished speaking, make sure we still answer
             if (pendingSpeech && !silenceTimer && callActive) {
-              silenceTimer = setTimeout(finalizeTurn, 700);
+              silenceTimer = setTimeout(finalizeTurn, 350);
             }
             if (callActive && (!isProcessingSpeech || bargeInActive)) {
               listenRetryTimer = setTimeout(() => {
