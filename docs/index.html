@@ -795,7 +795,7 @@
           if (preferredLang === 'bn-BD') return 'bn';
           if (preferredLang === 'en-US') return 'en';
           if (/[\u0980-\u09FF]/.test(text)) return 'bn';
-          if (/\b(kemon|achen|room ache|khali|koto|taka|ami|amra|bhai|vai|dorkar|lagbe|bhalo|dhonnobad|cox bazar e|thakbo|vara|bhara)\b/i.test(text) && !/\b(room available|book a room|how much|price|check in|hello|please)\b/i.test(text)) {
+          if (/\b(apnader|apnar|kemon|achen|ache|ase|kono|ajke|kalke|room ache|khali|koto|taka|ami|amra|bhai|vai|dorkar|lagbe|korbo|bhalo|dhonnobad|cox bazar e|thakbo|vara|bhara|rat|din)\b/i.test(text) && !/\b(room available|book a room|how much|price|check in|hello|please)\b/i.test(text)) {
             return 'bn';
           }
           return 'en';
@@ -965,13 +965,13 @@
               : `Our ${top.name} is available at BDT ${top.rate.toLocaleString()} per night. To place your booking request, please tell me your name and phone or WhatsApp number.`;
           }
           // 11. Room availability / prices / recommendations
-          else if (/room|suite|availab|price|rate|cost|stay|night|vip|deluxe|couple|family|রুম|স্যুট|খালি|ভাড়া|দাম|কত|থাক/i.test(lower)) {
+          else if (/room|suite|availab|price|rate|cost|stay|night|vip|deluxe|couple|family|ache|ase|রুম|স্যুট|খালি|ভাড়া|দাম|কত|থাক/i.test(lower)) {
             const top = matched[0] || ROOMS[0];
             const alt = matched[1];
             showSuites = matched;
             reply = lang === 'bn'
-              ? `আপনার জন্য আমাদের ${top.nameBn} খালি আছে — ${top.bedsBn}, প্রতি রাত ${top.rate} টাকা।${alt ? ` এছাড়া ${alt.nameBn} রয়েছে প্রতি রাত ${alt.rate} টাকায়।` : ''} আপনি কি এই রুমটি বুক করতে চান?`
-              : `I recommend our ${top.name} (${top.beds}, up to ${top.maxGuests} guests) at BDT ${top.rate.toLocaleString()} per night.${alt ? ` We also have the ${alt.name} at BDT ${alt.rate.toLocaleString()} per night.` : ''} Would you like me to book one for you?`;
+              ? `জি স্যার, আমাদের রুম খালি আছে! আপনার জন্য আমাদের ${top.nameBn} (${top.bedsBn}, প্রতি রাত ${top.rate} টাকা)${alt ? ` এবং ${alt.nameBn} (প্রতি রাত ${alt.rate} টাকা)` : ''} রয়েছে। আপনি কোন তারিখে এবং কতজনের জন্য রুম নিতে চান স্যার?`
+              : `Yes sir, we have rooms available! I recommend our ${top.name} (${top.beds}, up to ${top.maxGuests} guests) at BDT ${top.rate.toLocaleString()} per night.${alt ? ` We also have the ${alt.name} at BDT ${alt.rate.toLocaleString()} per night.` : ''} For which dates and how many guests would you like to book, sir?`;
           }
           // 12. General helpful response
           else {

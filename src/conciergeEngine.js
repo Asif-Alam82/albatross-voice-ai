@@ -81,7 +81,7 @@ export function detectLanguage(text = '') {
   // Check for Bengali Unicode block (\u0980-\u09FF)
   if (/[\u0980-\u09FF]/.test(text)) return 'bn';
   // Check common Banglish phrases
-  const banglish = /\b(kemon|achen|room ache|khali ache|booking korte|taka|koto|dorkar|lagbe|bhai|vai|ami|amra|thakbo|cox|bazar e|dhonnobad|assalamu)\b/i;
+  const banglish = /\b(apnader|apnar|kemon|achen|ache|ase|kono|ajke|kalke|room ache|khali ache|booking korte|taka|koto|dorkar|lagbe|korbo|bhai|vai|ami|amra|thakbo|cox|bazar e|dhonnobad|assalamu)\b/i;
   if (banglish.test(text) && !/\b(room available|book a room|how much|price|check in|hello|please)\b/i.test(text)) {
     return 'bn';
   }
