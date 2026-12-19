@@ -555,6 +555,7 @@
 
         <div class="lang-bar" role="group" aria-label="Speech accuracy and voice settings" style="margin-top:8px;gap:6px;flex-wrap:wrap;justify-content:center;">
           <select id="stt-model-select" class="status-pill" aria-label="Transcription and live model" style="cursor:pointer;">
+            <option value="deepgram-elevenlabs">Model: Deepgram + ElevenLabs</option>
             <option value="gemini-live-1">Model: Gemini Live 1</option>
             <option value="gemini-4-live">Model: Gemini 4 Live (Fast)</option>
             <option value="browser">Model: Browser Fast</option>
@@ -1024,10 +1025,28 @@
         // Emotion-aware voice: happy => a little brighter/faster, caring/sorry => softer/slower
         let currentEmotion = 'warm';
         const EMO_RATE = { happy: 1.05, excited: 1.06, warm: 1.0, caring: 0.95, sorry: 0.93 };
-        const currentRate = () => (azureReady && streamLocale.startsWith('bn') ? 1.0 : BN_RATE * (EMO_RATE[currentEmotion] || 1));
+        // ===== ElevenLabs streaming TTS (one expressive human female voice for Bangla + English) =====
+        const DEFAULT_ELEVENLABS_URL = 'https://albatross-voice-ai.vercel.app/api/elevenlabs-tts';
+        try {
+          const ep = new URLSearchParams(location.search).get('el');
+          if (ep) localStorage.setItem('albatross_el', ep);
+        } catch {}
+        const ELEVENLABS_TTS_URL = (() => { try { return localStorage.getItem('albatross_el') || DEFAULT_ELEVENLABS_URL; } catch { return DEFAULT_ELEVENLABS_URL; } })();
+        let elevenReady = false;
+        fetch(`${ELEVENLABS_TTS_URL}?health=1`, { cache: 'no-store' })
+          .then(r => (r.ok ? r.json() : null))
+          .then(j => { elevenReady = !!(j && j.ok); if (elevenReady) console.log('ElevenLabs TTS ready:', j.model, j.voiceId); })
+          .catch(() => { elevenReady = false; });
+
+        const currentRate = () => (elevenReady || (azureReady && streamLocale.startsWith('bn')) ? 1.0 : BN_RATE * (EMO_RATE[currentEmotion] || 1));
 
         function ttsUrl(chunk) {
-          // Owner is happy with the English voice => Azure (Nabanita) is used for Bangla only
+          // Prefer ElevenLabs expressive female voice for both Bangla & English replies
+          if (elevenReady && selectedLiveModel !== 'browser') {
+            const langCode = streamLocale.startsWith('bn') ? 'bn' : 'en';
+            return `${ELEVENLABS_TTS_URL}?lang=${langCode}&emo=${currentEmotion}&text=${encodeURIComponent(chunk)}`;
+          }
+          // Secondary: Azure (Nabanita) for Bangla only
           if (azureReady && streamLocale.startsWith('bn')) {
             return `${TTS_PROXY}?lang=bn&emo=${currentEmotion}&text=${encodeURIComponent(chunk)}`;
           }
@@ -1100,7 +1119,10 @@
           try {
             await playBengaliGapless(chunks);
           } catch (e) {
-            if (azureReady && streamLocale.startsWith('bn') && !audioPlaybackCancelled) {
+            if (elevenReady && !audioPlaybackCancelled) {
+              elevenReady = false;
+              await playBengaliGapless(chunks);
+            } else if (azureReady && streamLocale.startsWith('bn') && !audioPlaybackCancelled) {
               azureReady = false;
               await playBengaliGapless(chunks);
             } else throw e;
@@ -1977,7 +1999,199 @@
           setState('listening', lastLang === 'bn' ? applyTitle('জি স্যার, শুনছি…') : applyTitle('Yes sir, I\'m listening…'));
         }
 
+        // ===== Deepgram Streaming STT for incoming caller audio =====
+        const DEFAULT_DEEPGRAM_URL = 'https://albatross-voice-ai.vercel.app/api/deepgram-token';
+        try {
+          const dp = new URLSearchParams(location.search).get('dg');
+          if (dp) localStorage.setItem('albatross_dg', dp);
+        } catch {}
+        const DEEPGRAM_TOKEN_URL = (() => { try { return localStorage.getItem('albatross_dg') || DEFAULT_DEEPGRAM_URL; } catch { return DEFAULT_DEEPGRAM_URL; } })();
+        let deepgramReady = false;
+        let dgWs = null;
+        let dgStream = null;
+        let dgCtx = null;
+        let dgProc = null;
+        let dgActive = false;
+
+        fetch(`${DEEPGRAM_TOKEN_URL}?health=1`, { cache: 'no-store' })
+          .then(r => (r.ok ? r.json() : null))
+          .then(j => { deepgramReady = !!(j && j.ok); if (deepgramReady) console.log('Deepgram STT ready:', j.model, j.language); })
+          .catch(() => { deepgramReady = false; });
+
+        function stopDeepgramListening() {
+          dgActive = false;
+          if (dgProc) {
+            try { dgProc.disconnect(); } catch {}
+            dgProc.onaudioprocess = null;
+            dgProc = null;
+          }
+          if (dgStream) {
+            try { dgStream.getTracks().forEach(t => t.stop()); } catch {}
+            dgStream = null;
+          }
+          if (dgCtx) {
+            try { dgCtx.close(); } catch {}
+            dgCtx = null;
+          }
+          if (dgWs) {
+            try { dgWs.close(); } catch {}
+            dgWs = null;
+          }
+        }
+
+        async function startDeepgramListening() {
+          if (dgActive || !callActive) return;
+          dgActive = true;
+          recognizing = true;
+          const dgLang = preferredLang === 'en-US' ? 'en' : preferredLang === 'bn-BD' ? 'bn' : 'multi';
+          try {
+            const tr = await fetch(DEEPGRAM_TOKEN_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ model: 'nova-3', language: dgLang }),
+              cache: 'no-store'
+            });
+            if (!tr.ok) throw new Error('dg-token-' + tr.status);
+            const { token, model, language } = await tr.json();
+            if (!token || !dgActive || !callActive) throw new Error('dg-no-token');
+
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            dgStream = await navigator.mediaDevices.getUserMedia({
+              audio: {
+                echoCancellation: true,
+                noiseSuppression: noiseFilterEnabled,
+                autoGainControl: false,
+                channelCount: 1
+              }
+            });
+            const params = new URLSearchParams({
+              encoding: 'linear16',
+              sample_rate: '16000',
+              channels: '1',
+              model: model || 'nova-3',
+              language: language || dgLang,
+              interim_results: 'true',
+              endpointing: '400',
+              utterance_end_ms: '900',
+              smart_format: 'true',
+              vad_events: 'true'
+            });
+            const ws = new WebSocket(`wss://api.deepgram.com/v1/listen?${params.toString()}`, ['bearer', token]);
+            dgWs = ws;
+
+            ws.onopen = async () => {
+              if (!dgActive || dgWs !== ws) return;
+              if (!pendingSpeech && !bargeInActive) {
+                setState('listening', 'Listening (Deepgram)… speak anytime');
+              }
+              try {
+                dgCtx = new AudioCtx();
+                if (dgCtx.state === 'suspended') await dgCtx.resume().catch(() => {});
+                const src = dgCtx.createMediaStreamSource(dgStream);
+                const hp = dgCtx.createBiquadFilter();
+                hp.type = 'highpass';
+                hp.frequency.value = 150;
+                const lp = dgCtx.createBiquadFilter();
+                lp.type = 'lowpass';
+                lp.frequency.value = 3400;
+                let noiseFloor = 0.008;
+                let gateOpenUntil = 0;
+                dgProc = dgCtx.createScriptProcessor(4096, 1, 1);
+                dgProc.onaudioprocess = (e) => {
+                  if (!dgActive || !dgWs || dgWs.readyState !== 1) return;
+                  const input = e.inputBuffer.getChannelData(0);
+                  let pcm;
+                  if (!noiseFilterEnabled) {
+                    pcm = downsampleTo16k(input, dgCtx.sampleRate);
+                  } else {
+                    let sum = 0;
+                    for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+                    const rms = Math.sqrt(sum / input.length);
+                    const nowMs = Date.now();
+                    if (rms < noiseFloor * 1.8) noiseFloor = noiseFloor * 0.94 + rms * 0.06;
+                    const openThresh = Math.max(0.016, noiseFloor * 2.8);
+                    if (rms >= openThresh) gateOpenUntil = nowMs + 320;
+                    if (nowMs <= gateOpenUntil) pcm = downsampleTo16k(input, dgCtx.sampleRate);
+                    else pcm = new Int16Array(Math.round(input.length / (dgCtx.sampleRate / 16000)));
+                  }
+                  dgWs.send(pcm.buffer);
+                };
+                if (noiseFilterEnabled) {
+                  src.connect(hp);
+                  hp.connect(lp);
+                  lp.connect(dgProc);
+                } else {
+                  src.connect(dgProc);
+                }
+                dgProc.connect(dgCtx.destination);
+              } catch (err) {
+                console.warn('Deepgram mic error:', err);
+              }
+            };
+
+            ws.onmessage = (ev) => {
+              if (!dgActive || dgWs !== ws) return;
+              let msg;
+              try { msg = JSON.parse(ev.data); } catch { return; }
+              if (msg.type === 'UtteranceEnd') {
+                if (pendingSpeech || sessionText) finalizeTurn();
+                return;
+              }
+              if (msg.type !== 'Results') return;
+              const alt = msg.channel && msg.channel.alternatives && msg.channel.alternatives[0];
+              if (!alt) return;
+              const text = (alt.transcript || '').trim();
+              const conf = typeof alt.confidence === 'number' ? alt.confidence : 0;
+              if (!text || isNoiseOnly(text)) return;
+              if (msg.is_final && conf > 0 && conf < 0.45) return;
+              if (bargeInActive && isEcho(text)) return;
+              if (bargeInActive) triggerBargeIn();
+              if (msg.is_final) {
+                pendingSpeech = joinSpeech(pendingSpeech, text);
+                sessionText = '';
+              } else {
+                sessionText = text;
+              }
+              const shown = joinSpeech(pendingSpeech, sessionText);
+              if (shown) liveStatus.textContent = `Heard: "${shown}"`;
+              if (msg.speech_final && pendingSpeech) {
+                finalizeTurn();
+              } else {
+                armSilenceTimer();
+              }
+            };
+
+            ws.onerror = () => {
+              if (!dgActive) return;
+              console.warn('Deepgram WS error — falling back to browser STT');
+              deepgramReady = false;
+              stopDeepgramListening();
+              recognizing = false;
+              if (callActive && (!isProcessingSpeech || bargeInActive)) startListening();
+            };
+
+            ws.onclose = () => {
+              if (!dgActive) return;
+              stopDeepgramListening();
+              recognizing = false;
+              if (callActive && (!isProcessingSpeech || bargeInActive)) {
+                listenRetryTimer = setTimeout(() => startListening(), 250);
+              }
+            };
+          } catch (err) {
+            console.warn('Deepgram unavailable, falling back to browser STT:', err);
+            deepgramReady = false;
+            stopDeepgramListening();
+            recognizing = false;
+            if (callActive && (!isProcessingSpeech || bargeInActive)) startListening();
+          }
+        }
+
         function startListening() {
+          if (deepgramReady && selectedLiveModel !== 'browser') {
+            startDeepgramListening();
+            return;
+          }
           if (!SpeechRecognition) {
             setState('idle', 'Speech recognition not supported — type below');
             return;
@@ -2082,6 +2296,7 @@
         }
 
         function stopListening() {
+          if (dgActive) stopDeepgramListening();
           clearTimeout(listenRetryTimer);
           clearTimeout(silenceTimer);
           silenceTimer = null;
@@ -2122,7 +2337,7 @@
           catch { return DEFAULT_LIVE_TOKEN_URL; }
         })();
 
-        let selectedLiveModel = (() => { try { return localStorage.getItem('albatross_live_model') || 'gemini-live-1'; } catch { return 'gemini-live-1'; } })();
+        let selectedLiveModel = (() => { try { return localStorage.getItem('albatross_live_model') || 'deepgram-elevenlabs'; } catch { return 'deepgram-elevenlabs'; } })();
         let selectedLiveVoice = (() => { try { return localStorage.getItem('albatross_live_voice') || 'Aoede'; } catch { return 'Aoede'; } })();
         let noiseFilterEnabled = (() => { try { return localStorage.getItem('albatross_noise_filter') !== '0'; } catch { return true; } })();
         let liveReady = false;
@@ -2587,7 +2802,7 @@
         }
 
         async function startCall() {
-          if (liveReady && selectedLiveModel !== 'browser') {
+          if (liveReady && (selectedLiveModel === 'gemini-live-1' || selectedLiveModel === 'gemini-4-live')) {
             try {
               await startGeminiLiveCall();
               return;
@@ -2618,7 +2833,11 @@
             addMsg('assistant', welcomeBn, 'bn');
             if (preferredLang === 'auto') addMsg('assistant', welcomeEnTail, 'en');
             setState('speaking', 'আসসালামু আলাইকুম… (থামাতে ট্যাপ করুন)');
-            if (azureReady) {
+            if (elevenReady && selectedLiveModel !== 'browser') {
+              // ElevenLabs greets warmly in one consistent female voice
+              await speak(welcomeBn, 'bn');
+              if (preferredLang === 'auto' && !audioPlaybackCancelled && callActive) await speak(welcomeEnTail, 'en');
+            } else if (azureReady) {
               // Nabanita greets in Bangla, Neerja adds the short English line
               await speak(welcomeBn, 'bn');
               if (preferredLang === 'auto' && !audioPlaybackCancelled && callActive) await speak(welcomeEnTail, 'en');
