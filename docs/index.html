@@ -220,10 +220,11 @@
 
       .live-status {
         min-height: 22px;
-        font-size: 0.84rem;
+        font-size: 0.85rem;
         font-weight: 600;
         color: var(--teal-800);
         margin-bottom: 12px;
+        padding: 0 8px;
       }
 
       .controls-row {
@@ -525,7 +526,7 @@
       <section class="card voice-card">
         <h1>Assalamu Alaikum.<br />Welcome to Albatross Resort.</h1>
         <p class="subtitle">
-          Tap the orb and speak in <strong>English</strong> or <strong>বাংলা</strong> to check live room availability and book your stay.
+          Tap <strong>Start Voice Call</strong> — she greets you, listens hands-free, and replies in <strong>English</strong> or <strong>বাংলা</strong>.
         </p>
 
         <div class="orb-wrap" id="orb-trigger" role="button" tabindex="0" aria-label="Tap to talk with Albatross Resort AI">
@@ -536,24 +537,24 @@
           </div>
         </div>
 
-        <div class="live-status" id="live-status">Tap the orb to start talking</div>
+        <div class="live-status" id="live-status">Tap Start Voice Call to begin</div>
 
         <div class="controls-row">
           <button type="button" id="start-btn" class="btn-primary">Start Voice Call</button>
-          <button type="button" id="talk-now-btn" class="btn-secondary" style="display: none;">Speak Now</button>
+          <button type="button" id="talk-now-btn" class="btn-secondary" style="display: none;">Tap to Speak Now</button>
         </div>
 
         <div class="lang-bar" role="group" aria-label="Voice language">
-          <button type="button" class="lang-btn active" data-lang="auto">Auto</button>
+          <button type="button" class="lang-btn active" data-lang="auto">Auto (EN + বাংলা)</button>
           <button type="button" class="lang-btn" data-lang="en-US">English</button>
           <button type="button" class="lang-btn" data-lang="bn-BD">বাংলা</button>
         </div>
 
         <div class="chips">
-          <button type="button" class="chip" data-q="Do you have rooms available for tonight for 2 guests?">Rooms tonight (EN)</button>
+          <button type="button" class="chip" data-q="What rooms do you have and what are the prices?">Rooms &amp; Prices</button>
           <button type="button" class="chip" data-q="আজকে ৪ জনের জন্য ফ্যামিলি রুম খালি আছে?">ফ্যামিলি রুম? (বাংলা)</button>
-          <button type="button" class="chip" data-q="I want to book a Couple Deluxe Suite for tomorrow.">Book Couple Suite</button>
-          <button type="button" class="chip" data-q="রেস্টুরেন্ট এবং বিচ থেকে দূরত্ব কতটুকু?">রেস্টুরেন্ট ও বিচ</button>
+          <button type="button" class="chip" data-q="Tell me about Albatross Resort and Jhawban Restaurant.">About Resort</button>
+          <button type="button" class="chip" data-q="চেক ইন এবং চেক আউট কয়টায়?">চেক-ইন সময়</button>
         </div>
       </section>
 
@@ -571,24 +572,88 @@
     </main>
 
     <footer class="footer">
-      Kalatali Road, near Sugandha Point, Cox's Bazar · 24/7 Reception:
+      Plot #65, Block #A, Kalatali Road, near Sugandha Point, Cox's Bazar · 24/7 Reception:
       <a href="tel:+8801715900807">+8801715900807</a> ·
       <a href="https://www.albatrossresort.com" target="_blank" rel="noreferrer">www.albatrossresort.com</a>
     </footer>
 
     <script>
       (() => {
+        // Complete Hotel Albatross Resort Knowledge Base (from www.albatrossresort.com)
+        const HOTEL = {
+          name: 'Hotel Albatross Resort',
+          address: "Plot #65, Block #A, Kalatali Road, near Sugandha Point, Cox's Bazar 4700, Bangladesh",
+          addressBn: 'প্লট #৬৫, ব্লক #এ, কলাতলী রোড, সুগন্ধা পয়েন্টের কাছে, কক্সবাজার ৪৭০০',
+          beachWalk: '10-minute walk from Sugandha Point / sea beach',
+          airportDist: '2.6 km (about 10 minutes drive) from Cox\'s Bazar Airport',
+          totalRooms: 60,
+          checkIn: '12:00 PM',
+          checkOut: '11:00 AM',
+          phone: '+8801715900807',
+          whatsapp: '8801715900807',
+          email: 'stay@albatrossresort.com',
+          website: 'www.albatrossresort.com',
+          portal: 'portal.albatrossresort.com',
+          restaurant: {
+            name: 'Jhawban Restaurant',
+            cuisines: 'Bangladeshi, Chinese, Indian, and Fast Food',
+            breakfast: '7:00 AM to 10:00 AM',
+            lunch: '1:00 PM to 4:00 PM',
+            dinner: '8:00 PM to 11:00 PM'
+          }
+        };
+
         const ROOMS = [
-          { id: 'premium-vip-family', name: 'Premium VIP Family Suite', nameBn: 'প্রিমিয়াম ভিআইপি ফ্যামিলি স্যুট', beds: '2 large beds', bedsBn: '২টি বড় বেড', maxGuests: 4, rate: 7500, units: 3 },
-          { id: 'premium-vip-couple', name: 'Premium VIP Couple Suite', nameBn: 'প্রিমিয়াম ভিআইপি কাপল স্যুট', beds: '1 king bed', bedsBn: '১টি কিং বেড', maxGuests: 2, rate: 6000, units: 4 },
-          { id: 'family-deluxe', name: 'Family Deluxe Suite', nameBn: 'ফ্যামিলি ডিলাক্স স্যুট', beds: '2 beds', bedsBn: '২টি বেড', maxGuests: 4, rate: 4800, units: 5 },
-          { id: 'couple-deluxe', name: 'Couple Deluxe Suite', nameBn: 'কাপল ডিলাক্স স্যুট', beds: '1 king bed', bedsBn: '১টি কিং বেড', maxGuests: 2, rate: 3500, units: 6 }
+          {
+            id: 'premium-vip-family',
+            name: 'Premium VIP Family Suite',
+            nameBn: 'প্রিমিয়াম ভিআইপি ফ্যামিলি স্যুট',
+            beds: '2 large beds',
+            bedsBn: '২টি বড় বেড',
+            maxGuests: 4,
+            rate: 7500,
+            units: 3,
+            perks: 'Flagship spacious family suite, AC, ensuite bathroom, Smart TV, Free Wi-Fi, balcony'
+          },
+          {
+            id: 'premium-vip-couple',
+            name: 'Premium VIP Couple Suite',
+            nameBn: 'প্রিমিয়াম ভিআইপি কাপল স্যুট',
+            beds: '1 king bed',
+            bedsBn: '১টি কিং বেড',
+            maxGuests: 2,
+            rate: 6000,
+            units: 4,
+            perks: 'Luxury retreat for two with private lounge, AC, ensuite bathroom, Smart TV, Free Wi-Fi'
+          },
+          {
+            id: 'family-deluxe',
+            name: 'Family Deluxe Suite',
+            nameBn: 'ফ্যামিলি ডিলাক্স স্যুট',
+            beds: '2 beds',
+            bedsBn: '২টি বেড',
+            maxGuests: 4,
+            rate: 4800,
+            units: 5,
+            perks: 'Budget-friendly family space, AC, private bathroom, Smart TV, Free Wi-Fi'
+          },
+          {
+            id: 'couple-deluxe',
+            name: 'Couple Deluxe Suite',
+            nameBn: 'কাপল ডিলাক্স স্যুট',
+            beds: '1 king bed',
+            bedsBn: '১টি কিং বেড',
+            maxGuests: 2,
+            rate: 3500,
+            units: 6,
+            perks: 'Cosy great-value room for two, AC, private bathroom, Smart TV, Free Wi-Fi'
+          }
         ];
 
         let soldOut = false;
         let callActive = false;
         let orbState = 'idle'; // idle | listening | speaking
-        let preferredLang = 'auto';
+        let preferredLang = 'auto'; // auto | en-US | bn-BD
         let lastLang = 'en';
         let draft = {};
         let phase = 0;
@@ -596,6 +661,8 @@
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         let recognition = null;
         let recognizing = false;
+        let listenRetryTimer = null;
+        let isProcessingSpeech = false;
 
         const canvas = document.getElementById('voice-orb');
         const ctx = canvas.getContext('2d');
@@ -610,7 +677,7 @@
         const chatForm = document.getElementById('chat-form');
         const chatInput = document.getElementById('chat-input');
 
-        // Animate liquid coastal orb
+        // Animate coastal liquid orb
         function drawOrb() {
           const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
           ctx.clearRect(0, 0, w, h);
@@ -725,8 +792,12 @@
         }
 
         function detectLang(text) {
+          if (preferredLang === 'bn-BD') return 'bn';
+          if (preferredLang === 'en-US') return 'en';
           if (/[\u0980-\u09FF]/.test(text)) return 'bn';
-          if (/\b(kemon|achen|room ache|khali|koto|taka|ami|amra|bhai|dorkar|lagbe)\b/i.test(text) && !/\b(room available|book|price|hello)\b/i.test(text)) return 'bn';
+          if (/\b(kemon|achen|room ache|khali|koto|taka|ami|amra|bhai|vai|dorkar|lagbe|bhalo|dhonnobad|cox bazar e|thakbo|vara|bhara)\b/i.test(text) && !/\b(room available|book a room|how much|price|check in|hello|please)\b/i.test(text)) {
+            return 'bn';
+          }
           return 'en';
         }
 
@@ -741,12 +812,25 @@
                  voices.find(v => v.lang.toLowerCase().startsWith('en')) || voices[0];
         }
 
+        // Reliable Android Chrome TTS with safety watchdog so listening ALWAYS resumes
         function speak(text, lang) {
           return new Promise(resolve => {
             if (!('speechSynthesis' in window)) {
               resolve();
               return;
             }
+            let finished = false;
+            const done = () => {
+              if (finished) return;
+              finished = true;
+              clearTimeout(safetyTimer);
+              resolve();
+            };
+
+            // Android Chrome sometimes misses onend on longer utterances — watchdog ensures resume
+            const estimatedMs = Math.max(4000, Math.min(22000, text.length * 95 + 2500));
+            const safetyTimer = setTimeout(done, estimatedMs);
+
             window.speechSynthesis.cancel();
             const u = new SpeechSynthesisUtterance(text);
             u.lang = lang === 'bn' ? 'bn-BD' : 'en-US';
@@ -754,9 +838,9 @@
             if (v) u.voice = v;
             u.rate = 1.0;
             u.pitch = 1.04;
-            u.onstart = () => setState('speaking', lang === 'bn' ? 'বাংলায় উত্তর দিচ্ছে… (থামাতে ট্যাপ করুন)' : 'Speaking… (tap orb to interrupt)');
-            u.onend = () => resolve();
-            u.onerror = () => resolve();
+            u.onstart = () => setState('speaking', lang === 'bn' ? 'বাংলায় কথা বলছে… (কথা বলতে ট্যাপ করুন)' : 'Speaking… (tap orb to interrupt)');
+            u.onend = done;
+            u.onerror = done;
             window.speechSynthesis.speak(u);
           });
         }
@@ -764,18 +848,22 @@
         function matchRooms(text) {
           if (soldOut) return [];
           const t = text.toLowerCase();
-          if ((t.includes('vip') || t.includes('premium') || t.includes('ভিআইপি')) && (t.includes('family') || t.includes('ফ্যামিলি'))) return ROOMS.filter(r => r.id === 'premium-vip-family');
-          if ((t.includes('vip') || t.includes('premium') || t.includes('ভিআইপি')) && (t.includes('couple') || t.includes('কাপল'))) return ROOMS.filter(r => r.id === 'premium-vip-couple');
-          if ((t.includes('deluxe') || t.includes('ডিলাক্স')) && (t.includes('family') || t.includes('ফ্যামিলি'))) return ROOMS.filter(r => r.id === 'family-deluxe');
+          if ((t.includes('vip') || t.includes('premium') || t.includes('ভিআইপি') || t.includes('প্রিমিয়াম')) && (t.includes('family') || t.includes('ফ্যামিলি') || t.includes('পরিবার'))) return ROOMS.filter(r => r.id === 'premium-vip-family');
+          if ((t.includes('vip') || t.includes('premium') || t.includes('ভিআইপি') || t.includes('প্রিমিয়াম')) && (t.includes('couple') || t.includes('কাপল'))) return ROOMS.filter(r => r.id === 'premium-vip-couple');
+          if ((t.includes('deluxe') || t.includes('ডিলাক্স')) && (t.includes('family') || t.includes('ফ্যামিলি') || t.includes('পরিবার'))) return ROOMS.filter(r => r.id === 'family-deluxe');
           if ((t.includes('deluxe') || t.includes('ডিলাক্স')) && (t.includes('couple') || t.includes('কাপল'))) return ROOMS.filter(r => r.id === 'couple-deluxe');
-          if (t.includes('family') || t.includes('ফ্যামিলি') || t.includes('পরিবার') || t.includes('4') || t.includes('৪')) return ROOMS.filter(r => r.id.includes('family'));
-          if (t.includes('couple') || t.includes('কাপল') || t.includes('honeymoon')) return ROOMS.filter(r => r.id.includes('couple'));
+          if (t.includes('family') || t.includes('ফ্যামিলি') || t.includes('পরিবার') || /\b(3|4|three|four|তিন|চার)\b/i.test(t)) return ROOMS.filter(r => r.id.includes('family'));
+          if (t.includes('couple') || t.includes('কাপল') || t.includes('honeymoon') || t.includes('হানিমুন') || /\b(2|two|দুজন|দুজনে)\b/i.test(t)) return ROOMS.filter(r => r.id.includes('couple'));
+          if (t.includes('vip') || t.includes('premium') || t.includes('ভিআইপি')) return ROOMS.filter(r => r.id.includes('vip'));
+          if (t.includes('deluxe') || t.includes('ডিলাক্স') || t.includes('budget') || t.includes('কম')) return ROOMS.filter(r => r.id.includes('deluxe'));
           return ROOMS;
         }
 
         async function processUserText(text) {
           const clean = text.trim();
-          if (!clean) return;
+          if (!clean || isProcessingSpeech) return;
+          isProcessingSpeech = true;
+          clearTimeout(listenRetryTimer);
           stopListening();
           window.speechSynthesis?.cancel();
 
@@ -785,7 +873,10 @@
 
           const lower = clean.toLowerCase();
           const phoneMatch = clean.match(/(\+?8801\d{9}|01\d{9}|\+?\d{10,14})/);
-          const nameMatch = clean.match(/(?:my name is|i am|this is|name[:\s]+)\s*([A-Za-z][A-Za-z .'-]{1,30})/i) || clean.match(/(?:আমার নাম|আমি)\s+([^\d,।!?]{2,25})/);
+          const nameMatch =
+            clean.match(/(?:my name is|i am|this is|name[:\s]+)\s*([A-Za-z][A-Za-z .'-]{1,30})/i) ||
+            clean.match(/(?:আমার নাম|আমি)\s+([^\d,।!?]{2,25})/);
+
           if (phoneMatch) draft.phone = phoneMatch[1];
           if (nameMatch) draft.name = nameMatch[1].trim();
           const matched = matchRooms(clean);
@@ -795,47 +886,98 @@
           let showSuites = null;
           let bookingObj = null;
 
-          if (/^(hi|hello|hey|salam|assalamu|হ্যালো|সালাম|আসসালামু)/i.test(lower) && clean.length < 35) {
+          // 1. Greetings
+          if (/^(hi|hello|hey|salam|assalamu|good morning|good evening|how are you|হ্যালো|হাই|সালাম|আসসালামু|কেমন আছেন)/i.test(lower) && clean.length < 45) {
             reply = lang === 'bn'
-              ? 'আসসালামু আলাইকুম। অ্যালবাট্রস রিসোর্টে স্বাগতম! আজ কীভাবে আপনাকে সাহায্য করতে পারি?'
-              : 'Assalamu Alaikum. Welcome to Albatross Resort. How may I help you today?';
-          } else if (/restaurant|food|breakfast|lunch|dinner|খাবার|রেস্টুরেন্ট|নাস্তা/i.test(lower)) {
+              ? 'ওয়ালাইকুম আসসালাম! অ্যালবাট্রস রিসোর্টে স্বাগতম। আমি কীভাবে আপনাকে সাহায্য করতে পারি? আপনি কি রুমের তথ্য বা বুকিং সম্পর্কে জানতে চান?'
+              : 'Assalamu Alaikum. Welcome to Albatross Resort. How may I help you today? Would you like to check room availability or learn about our suites?';
+          }
+          // 2. About Albatross Resort
+          else if (/about|tell me more|what is albatross|resort info|হোটেল সম্পর্কে|রিসোর্ট সম্পর্কে|বিস্তারিত/i.test(lower)) {
             reply = lang === 'bn'
-              ? 'আমাদের গ্রাউন্ড ফ্লোরে ঝাউবন রেস্টুরেন্ট রয়েছে, যেখানে বাংলাদেশি, চাইনিজ, ইন্ডিয়ান ও ফাস্ট ফুড পাওয়া যায় এবং রুম সার্ভিস আছে। নাস্তা ৭টা–১০টা, দুপুর ১টা–৪টা এবং রাত ৮টা–১১টা।'
+              ? `হোটেল অ্যালবাট্রস রিসোর্ট কক্সবাজারের কলাতলী রোডে সুগন্ধা পয়েন্টের কাছে অবস্থিত — সমুদ্র সৈকত থেকে মাত্র ১০ মিনিটের হাঁটা পথ। আমাদের ৬০টি আধুনিক রুম, গ্রাউন্ড ফ্লোরে ঝাউবন রেস্টুরেন্ট, ২৪ ঘণ্টা রিসেপশন, ফ্রি ওয়াইফাই ও ফ্রি পার্কিং সুবিধা রয়েছে।`
+              : `Hotel Albatross Resort is a warm coastal residential hotel on Kalatali Road near Sugandha Point in Cox's Bazar, about a 10-minute walk from the sea beach. We offer 60 rooms across 4 suite categories, Jhawban Restaurant with room service, 24/7 reception, free Wi-Fi, and free parking.`;
+          }
+          // 3. Check-in / Check-out times
+          else if (/check[\s-]?in|check[\s-]?out|timing|চেক[\s-]?ইন|চেক[\s-]?আউট|কয়টায়/i.test(lower)) {
+            reply = lang === 'bn'
+              ? 'অ্যালবাট্রস রিসোর্টে চেক-ইন সময় দুপুর ১২টা এবং চেক-আউট সময় সকাল ১১টা। আমাদের রিসেপশন ২৪ ঘণ্টা খোলা থাকে। আর্লি চেক-ইন রুম খালি থাকা সাপেক্ষে দেওয়া হয়।'
+              : 'Standard check-in at Albatross Resort is 12:00 PM and check-out is 11:00 AM. Our front desk is open 24/7, and early check-in is subject to room availability.';
+          }
+          // 4. Restaurant / Food / Breakfast
+          else if (/restaurant|food|breakfast|lunch|dinner|eat|meal|খাবার|রেস্টুরেন্ট|নাস্তা|লাঞ্চ|ডিনার|ঝাউবন/i.test(lower)) {
+            reply = lang === 'bn'
+              ? 'আমাদের গ্রাউন্ড ফ্লোরে ঝাউবন রেস্টুরেন্ট রয়েছে, যেখানে বাংলাদেশি, চাইনিজ, ইন্ডিয়ান এবং ফাস্ট ফুড পাওয়া যায় এবং রুম সার্ভিসও আছে। সকালের নাস্তা ৭টা থেকে ১০টা, দুপুরের খাবার ১টা থেকে ৪টা এবং রাতের খাবার ৮টা থেকে ১১টা পর্যন্ত।'
               : 'Our ground-floor Jhawban Restaurant serves Bangladeshi, Chinese, Indian, and fast food with room service. Breakfast is 7 to 10 AM, lunch 1 to 4 PM, and dinner 8 to 11 PM.';
-          } else if (/location|where|beach|distance|কোথায়|ঠিকানা|বিচ|সমুদ্র/i.test(lower)) {
+          }
+          // 5. Location / Beach / Airport
+          else if (/location|where|address|beach|airport|distance|far|কোথায়|ঠিকানা|বিচ|সমুদ্র|এয়ারপোর্ট|কতদূর/i.test(lower)) {
             reply = lang === 'bn'
-              ? 'অ্যালবাট্রস রিসোর্ট কক্সবাজারের কলাতলী রোডে সুগন্ধা পয়েন্টের কাছে, সমুদ্র সৈকত থেকে মাত্র ১০ মিনিটের হাঁটা দূরত্বে।'
-              : "Albatross Resort is on Kalatali Road near Sugandha Point in Cox's Bazar, about a 10-minute walk from the sea beach.";
-          } else if (soldOut) {
+              ? 'অ্যালবাট্রস রিসোর্ট কক্সবাজারের কলাতলী রোডে সুগন্ধা পয়েন্টের কাছে অবস্থিত — সুগন্ধা বিচ থেকে মাত্র ১০ মিনিটের হাঁটা পথ এবং কক্সবাজার এয়ারপোর্ট থেকে মাত্র ২.৬ কিলোমিটার দূরে। আমরা এয়ারপোর্ট শাটল সার্ভিসও দিয়ে থাকি।'
+              : "Albatross Resort is at Plot 65, Block A, Kalatali Road near Sugandha Point, Cox's Bazar — a 10-minute walk to the sea beach and just 2.6 kilometers from Cox's Bazar Airport. Airport shuttle is available on request.";
+          }
+          // 6. Amenities (Wi-Fi, Parking, AC, Lift, Shuttle, Group packages)
+          else if (/wifi|wi-fi|parking|ac|air condition|lift|elevator|shuttle|amenities|facilities|group|corporate|honeymoon|ওয়াইফাই|পার্কিং|এসি|লিফট|সুবিধা|প্যাকেজ/i.test(lower)) {
             reply = lang === 'bn'
-              ? 'দুঃখিত স্যার, কোনো রুম খালি নেই। অন্য কোনো তারিখের জন্য কি চেক করব?'
-              : 'Sorry sir, no room available. Would you like me to check another date?';
+              ? 'আমাদের সব রুমে এসি, স্মার্ট টিভি, ফ্রি ওয়াইফাই ও প্রাইভেট বাথরুম রয়েছে। এছাড়া ফ্রি পার্কিং, লিফট, ২৪ ঘণ্টা রিসেপশন, লন্ড্রি, এয়ারপোর্ট শাটল এবং ফ্যামিলি, হানিমুন ও কর্পোরেট গ্রুপ প্যাকেজ সুবিধা আছে।'
+              : 'All rooms include air conditioning, Smart TV, free high-speed Wi-Fi, and private bathrooms. We also offer free on-site parking, elevator, 24/7 reception, airport shuttle, and special family, honeymoon, and corporate group packages.';
+          }
+          // 7. Contact / Phone / WhatsApp / Advance Payment / Policies
+          else if (/phone|whatsapp|contact|email|call|advance|payment|bkash|cancel|pet|ফোন|নম্বর|হোয়াটসঅ্যাপ|অ্যাডভান্স|পেমেন্ট|টাকা দেওয়া|বাতিল/i.test(lower)) {
+            reply = lang === 'bn'
+              ? 'আপনি যেকোনো সময় আমাদের ২৪ ঘণ্টা রিসেপশন বা হোয়াটসঅ্যাপে যোগাযোগ করতে পারেন: +8801715900807 অথবা stay@albatrossresort.com। বুকিং কনফার্ম করতে সামান্য অ্যাডভান্স পেমেন্ট করতে হয় এবং বাকি টাকা চেক-ইনের সময় দিতে পারবেন।'
+              : 'You can reach our 24/7 reception or WhatsApp anytime at +8801715900807 or stay@albatrossresort.com. A small advance payment confirms your room on WhatsApp, and the balance is settled at check-in.';
+          }
+          // 8. Sold-out check
+          else if (soldOut) {
+            reply = lang === 'bn'
+              ? 'দুঃখিত স্যার, কোনো রুম খালি নেই। আপনি চাইলে অন্য কোনো তারিখের জন্য চেক করতে পারেন অথবা সরাসরি আমাদের রিসেপশনে (+8801715900807) কল করতে পারেন।'
+              : 'Sorry sir, no room available. Would you like me to check another date, or connect you with our front desk at +8801715900807?';
             showSuites = [];
-          } else if ((draft.awaitingBooking || /book|reserve|confirm|বুক|রিজার্ভ/i.test(lower)) && draft.phone) {
+          }
+          // 9. Complete booking when phone is provided
+          else if ((draft.awaitingBooking || /book|reserve|confirm|বুক|রিজার্ভ|কনফার্ম/i.test(lower)) && draft.phone) {
             const chosen = draft.room || matched[0] || ROOMS[3];
             const id = 'ALB-' + Math.random().toString(36).slice(2, 7).toUpperCase();
-            const waText = encodeURIComponent(`Assalamu Alaikum Albatross Resort!\nBooking Request ${id}\nGuest: ${draft.name || 'Guest'}\nPhone: ${draft.phone}\nRoom: ${chosen.name}\nRate: BDT ${chosen.rate}/night`);
-            bookingObj = { id, room: chosen, name: draft.name || 'Valued Guest', phone: draft.phone, waUrl: `https://wa.me/8801715900807?text=${waText}` };
+            const waText = encodeURIComponent(
+              `Assalamu Alaikum Albatross Resort!\nBooking Request ${id}\nGuest: ${draft.name || 'Guest'}\nPhone: ${draft.phone}\nRoom: ${chosen.name}\nRate: BDT ${chosen.rate}/night`
+            );
+            bookingObj = {
+              id,
+              room: chosen,
+              name: draft.name || (lang === 'bn' ? 'সম্মানিত অতিথি' : 'Valued Guest'),
+              phone: draft.phone,
+              waUrl: `https://wa.me/${HOTEL.whatsapp}?text=${waText}`
+            };
             draft = {};
             reply = lang === 'bn'
-              ? `ধন্যবাদ ${bookingObj.name}! আপনার বুকিং রিকোয়েস্ট ${id} (${chosen.nameBn}) আমাদের ফ্রন্ট ডেস্কে নথিভুক্ত হয়েছে। নিচের হোয়াটসঅ্যাপ বাটনে ট্যাপ করে কনফার্ম করতে পারেন।`
-              : `Thank you ${bookingObj.name}! Your booking request ${id} for the ${chosen.name} is logged with our front desk. Tap Confirm on WhatsApp below to finalize.`;
-          } else if (/book|reserve|বুক|রিজার্ভ/i.test(lower)) {
+              ? `ধন্যবাদ ${bookingObj.name}! আপনার বুকিং রিকোয়েস্ট নম্বর ${id} (${chosen.nameBn}, প্রতি রাত ${chosen.rate} টাকা) আমাদের ফ্রন্ট ডেস্কে নথিভুক্ত হয়েছে। নিচের হোয়াটসঅ্যাপ বাটনে ট্যাপ করে কনফার্ম করতে পারেন।`
+              : `Thank you ${bookingObj.name}! Your booking request ${id} for the ${chosen.name} at BDT ${chosen.rate.toLocaleString()} per night has been logged. Tap Confirm on WhatsApp below to finalize with our front desk.`;
+          }
+          // 10. Start booking flow
+          else if (/book|reserve|বুক|রিজার্ভ/i.test(lower)) {
             const top = matched[0] || ROOMS[0];
             draft.room = top;
             draft.awaitingBooking = true;
             showSuites = matched;
             reply = lang === 'bn'
-              ? `আমাদের ${top.nameBn} খালি আছে (প্রতি রাত ${top.rate} টাকা)। বুকিং রিকোয়েস্ট নিতে দয়া করে আপনার নাম এবং ফোন নম্বর বলুন।`
-              : `Our ${top.name} is available at BDT ${top.rate.toLocaleString()} per night. To place your booking request, please tell me your name and phone number.`;
-          } else {
+              ? `আমাদের ${top.nameBn} খালি আছে (প্রতি রাত ${top.rate} টাকা)। বুকিং রিকোয়েস্ট নিতে দয়া করে আপনার নাম এবং ফোন বা হোয়াটসঅ্যাপ নম্বর বলুন।`
+              : `Our ${top.name} is available at BDT ${top.rate.toLocaleString()} per night. To place your booking request, please tell me your name and phone or WhatsApp number.`;
+          }
+          // 11. Room availability / prices / recommendations
+          else if (/room|suite|availab|price|rate|cost|stay|night|vip|deluxe|couple|family|রুম|স্যুট|খালি|ভাড়া|দাম|কত|থাক/i.test(lower)) {
             const top = matched[0] || ROOMS[0];
             const alt = matched[1];
             showSuites = matched;
             reply = lang === 'bn'
-              ? `আপনার জন্য আমাদের ${top.nameBn} খালি আছে (${top.bedsBn}, প্রতি রাত ${top.rate} টাকা)।${alt ? ` এছাড়া ${alt.nameBn} রয়েছে ${alt.rate} টাকায়।` : ''} আপনি কি বুক করতে চান?`
-              : `I recommend our ${top.name} (${top.beds}) at BDT ${top.rate.toLocaleString()} per night.${alt ? ` We also have the ${alt.name} at BDT ${alt.rate.toLocaleString()} per night.` : ''} Would you like to book one?`;
+              ? `আপনার জন্য আমাদের ${top.nameBn} খালি আছে — ${top.bedsBn}, প্রতি রাত ${top.rate} টাকা।${alt ? ` এছাড়া ${alt.nameBn} রয়েছে প্রতি রাত ${alt.rate} টাকায়।` : ''} আপনি কি এই রুমটি বুক করতে চান?`
+              : `I recommend our ${top.name} (${top.beds}, up to ${top.maxGuests} guests) at BDT ${top.rate.toLocaleString()} per night.${alt ? ` We also have the ${alt.name} at BDT ${alt.rate.toLocaleString()} per night.` : ''} Would you like me to book one for you?`;
+          }
+          // 12. General helpful response
+          else {
+            reply = lang === 'bn'
+              ? 'আমি অ্যালবাট্রস রিসোর্টের ভয়েস অ্যাসিস্ট্যান্ট। আমি আমাদের রুমের ভাড়া, খালি রুম চেক করা, ঝাউবন রেস্টুরেন্ট, লোকেশন এবং রুম বুকিংয়ে আপনাকে সাহায্য করতে পারি। আপনি কোন তারিখে এবং কতজনের জন্য রুম খুঁজছেন?'
+              : 'I am the Albatross Resort voice concierge. I can help you check available suites, room rates, Jhawban Restaurant timings, location near Sugandha Beach, and take your booking request. What dates and how many guests are you planning for?';
           }
 
           addMsg('assistant', reply, lang);
@@ -843,39 +985,61 @@
           if (bookingObj) addBookingCard(bookingObj);
 
           await speak(reply, lang);
+          isProcessingSpeech = false;
+
+          // Wait 450ms after TTS ends so Android releases audio focus cleanly before mic opens
           if (callActive) {
-            setTimeout(() => startListening(), 250);
+            listenRetryTimer = setTimeout(() => {
+              if (callActive && !isProcessingSpeech) startListening();
+            }, 450);
           } else {
-            setState('idle', 'Tap the orb to talk');
+            setState('idle', 'Tap Start Voice Call to talk');
           }
         }
 
         function startListening() {
           if (!SpeechRecognition) {
-            setState('idle', 'Speech recognition unavailable — use buttons or type below');
+            setState('idle', 'Speech recognition not supported — type below');
             return;
           }
-          if (recognizing) return;
+          if (recognizing || isProcessingSpeech || !callActive) return;
 
-          let finalTranscript = '';
+          clearTimeout(listenRetryTimer);
+          let handledFinal = false;
+
           recognition = new SpeechRecognition();
           recognition.continuous = false;
           recognition.interimResults = true;
-          recognition.lang = preferredLang === 'auto' ? (lastLang === 'bn' ? 'bn-BD' : 'en-US') : preferredLang;
+          recognition.maxAlternatives = 1;
+          // In Auto mode, bn-BD on Android Chrome recognizes BOTH Bengali AND English words cleanly!
+          recognition.lang = preferredLang === 'auto' ? 'bn-BD' : preferredLang;
 
           recognition.onstart = () => {
             recognizing = true;
-            setState('listening', recognition.lang === 'bn-BD' ? 'শুনছি (বাংলা)… বলুন' : 'Listening… speak now');
+            const hint =
+              preferredLang === 'en-US'
+                ? 'Listening (English)… speak now'
+                : preferredLang === 'bn-BD'
+                  ? 'শুনছি (বাংলা)… বলুন'
+                  : 'Listening (English / বাংলা)… speak now';
+            setState('listening', hint);
           };
 
           recognition.onresult = (e) => {
             let interim = '';
+            let finalText = '';
             for (let i = e.resultIndex; i < e.results.length; i++) {
-              const t = e.results[i][0].transcript;
-              if (e.results[i].isFinal) finalTranscript += t;
-              else interim += t;
+              const transcript = e.results[i][0].transcript;
+              if (e.results[i].isFinal) finalText += transcript;
+              else interim += transcript;
             }
-            if (interim) liveStatus.textContent = `"${interim}"`;
+            if (interim) liveStatus.textContent = `Heard: "${interim}"`;
+            if (finalText.trim() && !handledFinal) {
+              handledFinal = true;
+              const spoken = finalText.trim();
+              try { recognition.stop(); } catch {}
+              processUserText(spoken);
+            }
           };
 
           recognition.onerror = (e) => {
@@ -884,21 +1048,25 @@
               callActive = false;
               startBtn.classList.remove('active');
               startBtn.textContent = 'Start Voice Call';
-              setState('idle', 'Please allow Microphone permission in Chrome settings');
-            } else if (callActive && e.error === 'no-speech') {
-              setState('idle', 'No voice heard — tap orb or "Speak Now"');
-            } else {
-              setState('idle', `Mic pause (${e.error}) — tap orb to speak`);
+              setState('idle', 'Please allow Microphone permission in Chrome');
+              return;
+            }
+            // Automatically keep listening hands-free on Android silence/no-speech!
+            if (callActive && !isProcessingSpeech && !handledFinal) {
+              setState('listening', 'Listening… please speak');
+              listenRetryTimer = setTimeout(() => {
+                if (callActive && !isProcessingSpeech) startListening();
+              }, 400);
             }
           };
 
           recognition.onend = () => {
             recognizing = false;
-            const spoken = finalTranscript.trim();
-            if (spoken) {
-              processUserText(spoken);
-            } else if (callActive && orbState === 'listening') {
-              setState('idle', 'Tap orb or "Speak Now" to reply');
+            // Seamlessly re-arm mic if call is still active and nothing was spoken yet
+            if (callActive && !isProcessingSpeech && !handledFinal) {
+              listenRetryTimer = setTimeout(() => {
+                if (callActive && !isProcessingSpeech) startListening();
+              }, 350);
             }
           };
 
@@ -906,10 +1074,14 @@
             recognition.start();
           } catch {
             recognizing = false;
+            if (callActive && !isProcessingSpeech) {
+              listenRetryTimer = setTimeout(() => startListening(), 600);
+            }
           }
         }
 
         function stopListening() {
+          clearTimeout(listenRetryTimer);
           if (recognition) {
             try { recognition.abort(); } catch {}
             recognition = null;
@@ -919,26 +1091,32 @@
 
         async function startCall() {
           callActive = true;
+          isProcessingSpeech = true;
           startBtn.classList.add('active');
           startBtn.textContent = 'End Voice Call';
           const welcome = 'Assalamu Alaikum. Welcome to Albatross Resort. How may I help you today?';
           if (!chatFeed.children.length) addMsg('assistant', welcome, 'en');
           await speak(welcome, 'en');
-          if (callActive) startListening();
+          isProcessingSpeech = false;
+          if (callActive) {
+            listenRetryTimer = setTimeout(() => startListening(), 450);
+          }
         }
 
         function endCall() {
           callActive = false;
+          isProcessingSpeech = false;
           startBtn.classList.remove('active');
           startBtn.textContent = 'Start Voice Call';
           window.speechSynthesis?.cancel();
           stopListening();
-          setState('idle', 'Call ended · Tap orb anytime to start again');
+          setState('idle', 'Call ended · Tap Start Voice Call anytime');
         }
 
         startBtn.addEventListener('click', () => (callActive ? endCall() : startCall()));
         talkNowBtn.addEventListener('click', () => {
           window.speechSynthesis?.cancel();
+          isProcessingSpeech = false;
           stopListening();
           startListening();
         });
@@ -946,7 +1124,8 @@
           if (!callActive) startCall();
           else if (orbState === 'speaking') {
             window.speechSynthesis?.cancel();
-            startListening();
+            isProcessingSpeech = false;
+            listenRetryTimer = setTimeout(() => startListening(), 250);
           } else if (!recognizing) {
             startListening();
           }
@@ -963,9 +1142,9 @@
             document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             preferredLang = btn.getAttribute('data-lang');
-            if (recognizing) {
+            if (callActive && recognizing) {
               stopListening();
-              startListening();
+              listenRetryTimer = setTimeout(() => startListening(), 250);
             }
           });
         });
