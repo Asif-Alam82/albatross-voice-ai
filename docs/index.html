@@ -1768,7 +1768,13 @@
           pendingSpeech = '';
           sessionText = '';
           turnStartedAt = 0;
-          if (!text || isNoiseOnly(text) || isProcessingSpeech || !callActive) return;
+          if (!text || isNoiseOnly(text) || !callActive) return;
+          if (isProcessingSpeech) {
+            // Never drop the guest's words if an old reply is still finishing — stop it and answer now
+            bargeInActive = false;
+            stopSpeaking();
+            isProcessingSpeech = false;
+          }
           echoRef = '';
           processUserText(text);
         }
@@ -1807,6 +1813,7 @@
         function triggerBargeIn() {
           if (!bargeInActive) return;
           bargeInActive = false;
+          isProcessingSpeech = false;
           stopSpeaking();           // she stops talking right away
           setState('listening', lastLang === 'bn' ? applyTitle('জি স্যার, শুনছি…') : applyTitle('Yes sir, I\'m listening…'));
         }
@@ -1889,6 +1896,10 @@
             if (sessionText) {
               pendingSpeech = joinSpeech(pendingSpeech, sessionText);
               sessionText = '';
+            }
+            // If Android closed the mic after the guest finished speaking, make sure we still answer
+            if (pendingSpeech && !silenceTimer && callActive) {
+              silenceTimer = setTimeout(finalizeTurn, 700);
             }
             if (callActive && (!isProcessingSpeech || bargeInActive)) {
               listenRetryTimer = setTimeout(() => {
