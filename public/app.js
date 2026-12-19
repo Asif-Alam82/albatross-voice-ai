@@ -567,7 +567,7 @@
     }
 
     // Built-in interactive bilingual voice mode
-    const welcome = 'Assalamu Alaikum. Welcome to Albatross Resort. How may I help you today?';
+    const welcome = 'Assalamu Alaikum. Welcome to Albatross Resort. Sir, how may I help you?';
     if (conversationHistory.length === 0) {
       appendMessage('assistant', welcome, 'en');
       conversationHistory.push({ role: 'assistant', content: welcome });

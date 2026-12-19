@@ -889,8 +889,8 @@
           // 1. Greetings
           if (/^(hi|hello|hey|salam|assalamu|good morning|good evening|how are you|হ্যালো|হাই|সালাম|আসসালামু|কেমন আছেন)/i.test(lower) && clean.length < 45) {
             reply = lang === 'bn'
-              ? 'ওয়ালাইকুম আসসালাম! অ্যালবাট্রস রিসোর্টে স্বাগতম। আমি কীভাবে আপনাকে সাহায্য করতে পারি? আপনি কি রুমের তথ্য বা বুকিং সম্পর্কে জানতে চান?'
-              : 'Assalamu Alaikum. Welcome to Albatross Resort. How may I help you today? Would you like to check room availability or learn about our suites?';
+              ? 'আসসালামু আলাইকুম। অ্যালবাট্রস রিসোর্টে স্বাগতম। স্যার, আমি কীভাবে আপনাকে সাহায্য করতে পারি?'
+              : 'Assalamu Alaikum. Welcome to Albatross Resort. Sir, how may I help you?';
           }
           // 2. About Albatross Resort
           else if (/about|tell me more|what is albatross|resort info|হোটেল সম্পর্কে|রিসোর্ট সম্পর্কে|বিস্তারিত/i.test(lower)) {
@@ -1094,7 +1094,7 @@
           isProcessingSpeech = true;
           startBtn.classList.add('active');
           startBtn.textContent = 'End Voice Call';
-          const welcome = 'Assalamu Alaikum. Welcome to Albatross Resort. How may I help you today?';
+          const welcome = 'Assalamu Alaikum. Welcome to Albatross Resort. Sir, how may I help you?';
           if (!chatFeed.children.length) addMsg('assistant', welcome, 'en');
           await speak(welcome, 'en');
           isProcessingSpeech = false;

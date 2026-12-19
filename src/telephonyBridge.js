@@ -199,7 +199,7 @@ export function attachMediaStreamServer(httpServer) {
           type: 'response.create',
           response: {
             instructions:
-              'Answer the phone warmly right now starting with the exact sentence: "Assalamu Alaikum. Welcome to Albatross Resort." Then ask how you can help them today.'
+              'Answer the phone warmly right now with the exact sentence: "Assalamu Alaikum. Welcome to Albatross Resort. Sir, how may I help you?"'
           }
         })
       );
