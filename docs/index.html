@@ -520,6 +520,7 @@
           <span class="brand-sub">Cox's Bazar · Voice AI Concierge</span>
         </div>
       </a>
+      <button type="button" id="title-btn" class="status-pill" title="How she addresses the guest (auto-detected, tap to change)">Guest: Sir ♂</button>
       <button type="button" id="soldout-btn" class="status-pill">Rooms: Open</button>
     </header>
 
@@ -873,7 +874,7 @@
           const box = document.createElement('div');
           if (!rooms.length) {
             box.className = 'soldout-box';
-            box.textContent = 'Sorry sir, no room available for these dates.';
+            box.textContent = applyTitle('Sorry sir, no room available for these dates.');
           } else {
             box.className = 'suite-box';
             box.innerHTML = rooms.map(r => `
@@ -1267,6 +1268,41 @@
           return lang === 'bn' ? `${dateLabel(draft.checkIn, 'bn')} তারিখে` : `on ${dateLabel(draft.checkIn, 'en')}`;
         }
 
+        // ===== Respectful address: "Sir" for male guests, "Ma'am" for female guests =====
+        let guestTitle = 'sir'; // 'sir' | 'mam'
+        const FEMALE_NAMES = /\b(fatema|fatima|ayesha|aysha|aisha|nusrat|sharmin|tasnim|tasneem|sadia|farzana|nasrin|rumana|sumaiya|sumaya|jannat|jannatul|mim|tania|taniya|ritu|shirin|salma|rehana|rokeya|lipi|nila|puja|priya|mitu|munni|shila|shathi|sathi|sonia|sumi|rima|rina|ruma|rupa|shampa|popy|poly|moushumi|mousumi|nazma|najma|nasima|hasina|khaleda|jesmin|jasmin|jasmine|afroza|farhana|sabina|shahnaz|laila|lima|keya|mahi|maliha|anika|tisha|sabrina|nadia|israt|tahmina|rubina|kulsum|momota|arifa|sultana|akhi|sharmin|shanta|tanjila|tanzila|bristy|brishti|urmi|eva|liza|lisa|mukta|mitali|nupur|parvin|parveen|rabeya|rokshana|roksana|shamima|shapla|sharifa|shimu|shirina|sraboni|tamanna|umme|zakia|zannat|begum|khatun|akter|aktar|akhter|mrs|ms|miss)\b/i;
+        const FEMALE_NAMES_BN = /(ফাতেমা|ফাতিমা|আয়েশা|নুসরাত|শারমিন|তাসনিম|সাদিয়া|ফারজানা|নাসরিন|রুমানা|সুমাইয়া|জান্নাত|মিম|তানিয়া|রিতু|শিরিন|সালমা|রেহানা|রোকেয়া|লিপি|নীলা|পূজা|প্রিয়া|মিতু|মুন্নি|শিলা|সাথী|সোনিয়া|সুমি|রিমা|রিনা|রুমা|রুপা|শম্পা|মৌসুমী|নাজমা|নাসিমা|হাসিনা|খালেদা|জেসমিন|আফরোজা|ফারহানা|সাবিনা|শাহনাজ|লাইলা|লিমা|কেয়া|মাহি|মালিহা|আনিকা|তিশা|সাবরিনা|নাদিয়া|ইসরাত|তাহমিনা|রুবিনা|কুলসুম|মমতা|আরিফা|সুলতানা|আঁখি|শান্তা|বৃষ্টি|ঊর্মি|মুক্তা|নূপুর|পারভীন|রাবেয়া|রোকসানা|শামীমা|শাপলা|তামান্না|উম্মে|জাকিয়া|বেগম|খাতুন|আক্তার|আখতার|মিসেস)/;
+
+        function detectGenderCue(text) {
+          const t = text.toLowerCase();
+          // Speaker talks about her husband / says she is a woman => Ma'am
+          if (/\b(my husband|i am a (?:woman|lady|female|girl|mother)|i'm a (?:woman|lady|girl|mother)|amar (?:husband|shami|sami|jamai)|ami (?:ekjon )?(?:mohila|meye|mohilа))\b/i.test(t) ||
+              /(আমার (?:স্বামী|হাজব্যান্ড|হাসব্যান্ড|জামাই)|আমি (?:একজন )?(?:মহিলা|মেয়ে|নারী))/.test(text)) return 'mam';
+          // Speaker talks about his wife / says he is a man => Sir
+          if (/\b(my wife|i am a (?:man|gentleman|male|boy|father)|i'm a (?:man|guy|boy|father)|amar (?:wife|bou|bow|stri|istri|missus)|ami (?:ekjon )?(?:purush|chele|chhele))\b/i.test(t) ||
+              /(আমার (?:স্ত্রী|বউ|বৌ|ওয়াইফ|মিসেস)|আমি (?:একজন )?(?:পুরুষ|ছেলে))/.test(text)) return 'sir';
+          return null;
+        }
+
+        function genderFromName(name) {
+          if (!name) return null;
+          return FEMALE_NAMES.test(name) || FEMALE_NAMES_BN.test(name) ? 'mam' : null;
+        }
+
+        function applyTitle(text) {
+          if (guestTitle !== 'mam') return text;
+          return text
+            .replace(/স্যার/g, 'ম্যাম')
+            .replace(/\bSir\b/g, "Ma'am")
+            .replace(/\bsir\b/g, "ma'am");
+        }
+
+        function setGuestTitle(t) {
+          guestTitle = t;
+          const btn = document.getElementById('title-btn');
+          if (btn) btn.textContent = t === 'mam' ? "Guest: Ma'am ♀" : 'Guest: Sir ♂';
+        }
+
         function matchRooms(text) {
           if (soldOut) return [];
           const t = text.toLowerCase();
@@ -1325,9 +1361,11 @@
 
           if (phoneMatch) draft.phone = phoneMatch[1];
           if (nameMatch) draft.name = nameMatch[1].trim();
-          else if (phoneMatch && draft.awaitingBooking) {
+          const cue = detectGenderCue(clean) || (/\b(mrs|ms|miss)\.?\s|মিসেস/i.test(clean) ? 'mam' : null);
+          if (cue) setGuestTitle(cue);
+          else if (phoneMatch && (draft.awaitingBooking || /book|reserve|confirm|বুক|কনফার্ম/i.test(lower))) {
             // "Asif 01715900807" => the words around the number are the guest's name
-            const rest = clean.replace(phoneMatch[1], ' ').replace(/(?:phone|number|nombor|নম্বর|ফোন|amar|আমার|naam|nam|নাম|is|my|holo|হলো|,|\.)/gi, ' ').replace(/\s+/g, ' ').trim();
+            const rest = clean.replace(phoneMatch[1], ' ').replace(/(?:phone|number|nombor|নম্বর|ফোন|amar|আমার|naam|nam|নাম|is|my|holo|হলো|book|booking|reserve|confirm|korte|chai|please|বুক|কনফার্ম|করতে|চাই|,|\.)/gi, ' ').replace(/\s+/g, ' ').trim();
             if (rest && rest.length <= 30 && !/\d/.test(rest)) draft.name = rest;
           }
           const matched = matchRooms(stay || guestsAsked ? toAsciiDigits(clean).replace(/\d{1,2}\s*(?:শে|ই|লা|st|nd|rd|th)?\s*(?:তারিখ|tarikh|tarik|date|থেকে|theke|to|-)/gi, ' ') : clean);
@@ -1487,6 +1525,9 @@
               : "I'm right here for you, sir! I can check room availability, prices, food, location, and take your booking. Which dates are you planning, sir, and how many guests?";
           }
 
+          // Name given during booking? Female names => Ma'am
+          if (!detectGenderCue(clean) && genderFromName(draft.name || (bookingObj && bookingObj.name))) setGuestTitle('mam');
+          reply = applyTitle(reply);
           addMsg('assistant', reply, lang);
           if (showSuites !== null) addSuitesCard(showSuites);
           if (bookingObj) addBookingCard(bookingObj);
@@ -1660,9 +1701,9 @@
           isProcessingSpeech = true;
           startBtn.classList.add('active');
           startBtn.textContent = 'End Voice Call';
-          const welcomeBn = 'আসসালামু আলাইকুম! অ্যালবাট্রস রিসোর্টে আপনাকে আন্তরিক স্বাগতম। স্যার, বলুন, আমি আপনাকে কীভাবে সাহায্য করতে পারি?';
-          const welcomeEnTail = 'Welcome sir. You can speak in Bangla or English.';
-          const welcomeEn = 'Assalamu Alaikum. Welcome to Albatross Resort. Sir, how may I help you?';
+          const welcomeBn = applyTitle('আসসালামু আলাইকুম! অ্যালবাট্রস রিসোর্টে আপনাকে আন্তরিক স্বাগতম। স্যার, বলুন, আমি আপনাকে কীভাবে সাহায্য করতে পারি?');
+          const welcomeEnTail = applyTitle('Welcome sir. You can speak in Bangla or English.');
+          const welcomeEn = applyTitle('Assalamu Alaikum. Welcome to Albatross Resort. Sir, how may I help you?');
           audioPlaybackCancelled = false;
           if (preferredLang === 'en-US') {
             if (!chatFeed.children.length) addMsg('assistant', welcomeEn, 'en');
@@ -1680,9 +1721,9 @@
               if (preferredLang === 'auto' && !audioPlaybackCancelled && callActive) await speak(welcomeEnTail, 'en');
             } else try {
               const p0 = bnPlayers[0], p1 = bnPlayers[1];
-              p0.src = 'greeting_bn.mp3';
+              p0.src = guestTitle === 'mam' ? 'greeting_bn_mam.mp3' : 'greeting_bn.mp3';
               p0.playbackRate = 1.05;
-              if (preferredLang === 'auto') { p1.src = 'greeting_en.mp3'; try { p1.load(); } catch {} }
+              if (preferredLang === 'auto') { p1.src = guestTitle === 'mam' ? 'greeting_en_mam.mp3' : 'greeting_en.mp3'; try { p1.load(); } catch {} }
               await playLoaded(p0);
               if (preferredLang === 'auto' && !audioPlaybackCancelled) await playLoaded(p1);
             } catch {
@@ -1703,6 +1744,7 @@
           stopSpeaking();
           stopListening();
           setState('idle', 'Call ended · Tap Start Voice Call anytime');
+          setGuestTitle('sir'); // next caller starts as Sir until we learn otherwise
         }
 
         startBtn.addEventListener('click', () => (callActive ? endCall() : startCall()));
@@ -1724,6 +1766,8 @@
             startListening();
           }
         });
+
+        document.getElementById('title-btn').addEventListener('click', () => setGuestTitle(guestTitle === 'mam' ? 'sir' : 'mam'));
 
         soldOutBtn.addEventListener('click', () => {
           soldOut = !soldOut;
