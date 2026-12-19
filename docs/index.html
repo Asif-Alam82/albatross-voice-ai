@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
     <title>Albatross Resort · Bilingual Voice AI Concierge</title>
     <meta
       name="description"
@@ -882,13 +883,59 @@
                  voices.find(v => v.lang.toLowerCase().startsWith('en')) || voices[0];
         }
 
-        // Reliable Android Chrome TTS with safety watchdog so listening ALWAYS resumes
-        function speak(text, lang) {
-          return new Promise(resolve => {
-            if (!('speechSynthesis' in window)) {
-              resolve();
-              return;
+        const bnAudio = new Audio();
+        bnAudio.preload = 'auto';
+        let audioPlaybackCancelled = false;
+
+        function stopSpeaking() {
+          audioPlaybackCancelled = true;
+          try {
+            bnAudio.pause();
+            bnAudio.currentTime = 0;
+          } catch {}
+          window.speechSynthesis?.cancel();
+        }
+
+        function splitIntoChunks(text, maxLen = 150) {
+          const parts = text.split(/(?<=[।!?.,])\s+/).filter(Boolean);
+          const chunks = [];
+          let cur = '';
+          for (const p of parts) {
+            if ((cur + ' ' + p).trim().length <= maxLen) {
+              cur = (cur + ' ' + p).trim();
+            } else {
+              if (cur) chunks.push(cur);
+              if (p.length <= maxLen) {
+                cur = p;
+              } else {
+                for (let i = 0; i < p.length; i += maxLen) {
+                  chunks.push(p.slice(i, i + maxLen));
+                }
+                cur = '';
+              }
             }
+          }
+          if (cur) chunks.push(cur);
+          return chunks.length ? chunks : [text];
+        }
+
+        function playBengaliAudioChunk(chunk) {
+          return new Promise((resolve, reject) => {
+            if (audioPlaybackCancelled) return resolve();
+            const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=bn&client=tw-ob&q=${encodeURIComponent(chunk)}`;
+            bnAudio.onended = () => resolve();
+            bnAudio.onerror = () => reject(new Error('bn-audio-error'));
+            bnAudio.src = url;
+            const p = bnAudio.play();
+            if (p && typeof p.catch === 'function') {
+              p.catch((err) => reject(err));
+            }
+          });
+        }
+
+        function speakWithBrowserTTS(text, lang) {
+          return new Promise(resolve => {
+            if (!('speechSynthesis' in window)) return resolve();
             let finished = false;
             const done = () => {
               if (finished) return;
@@ -896,8 +943,6 @@
               clearTimeout(safetyTimer);
               resolve();
             };
-
-            // Android Chrome sometimes misses onend on longer utterances — watchdog ensures resume
             const estimatedMs = Math.max(4000, Math.min(22000, text.length * 95 + 2500));
             const safetyTimer = setTimeout(done, estimatedMs);
 
@@ -913,6 +958,25 @@
             u.onerror = done;
             window.speechSynthesis.speak(u);
           });
+        }
+
+        // Reliable Android Chrome TTS: uses real Bengali MP3 voice for বাংলা so it works even without Android Bengali TTS packs
+        async function speak(text, lang) {
+          audioPlaybackCancelled = false;
+          if (lang === 'bn') {
+            setState('speaking', 'বাংলায় কথা বলছে… (থামাতে ট্যাপ করুন)');
+            try {
+              const chunks = splitIntoChunks(text, 150);
+              for (const chunk of chunks) {
+                if (audioPlaybackCancelled) break;
+                await playBengaliAudioChunk(chunk);
+              }
+              return;
+            } catch {
+              // Fallback to browser Bengali TTS if network audio is blocked
+            }
+          }
+          await speakWithBrowserTTS(text, lang);
         }
 
         function matchRooms(text) {
@@ -1167,7 +1231,19 @@
           recognizing = false;
         }
 
+        let bnAudioUnlocked = false;
+        function unlockBengaliAudio() {
+          if (bnAudioUnlocked) return;
+          bnAudioUnlocked = true;
+          try {
+            bnAudio.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+            const p = bnAudio.play();
+            if (p && typeof p.then === 'function') p.then(() => bnAudio.pause()).catch(() => {});
+          } catch {}
+        }
+
         async function startCall() {
+          unlockBengaliAudio();
           callActive = true;
           isProcessingSpeech = true;
           startBtn.classList.add('active');
@@ -1186,22 +1262,24 @@
           isProcessingSpeech = false;
           startBtn.classList.remove('active');
           startBtn.textContent = 'Start Voice Call';
-          window.speechSynthesis?.cancel();
+          stopSpeaking();
           stopListening();
           setState('idle', 'Call ended · Tap Start Voice Call anytime');
         }
 
         startBtn.addEventListener('click', () => (callActive ? endCall() : startCall()));
         talkNowBtn.addEventListener('click', () => {
-          window.speechSynthesis?.cancel();
+          unlockBengaliAudio();
+          stopSpeaking();
           isProcessingSpeech = false;
           stopListening();
           startListening();
         });
         orbTrigger.addEventListener('click', () => {
+          unlockBengaliAudio();
           if (!callActive) startCall();
           else if (orbState === 'speaking') {
-            window.speechSynthesis?.cancel();
+            stopSpeaking();
             isProcessingSpeech = false;
             listenRetryTimer = setTimeout(() => startListening(), 250);
           } else if (!recognizing) {
@@ -1228,11 +1306,15 @@
         });
 
         document.querySelectorAll('.chip').forEach(c => {
-          c.addEventListener('click', () => processUserText(c.getAttribute('data-q')));
+          c.addEventListener('click', () => {
+            unlockBengaliAudio();
+            processUserText(c.getAttribute('data-q'));
+          });
         });
 
         chatForm.addEventListener('submit', (e) => {
           e.preventDefault();
+          unlockBengaliAudio();
           const val = chatInput.value.trim();
           if (!val) return;
           chatInput.value = '';
