@@ -1,0 +1,36 @@
+name: Sync room availability
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-availability
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch availability from albatross-resort.vercel.app
+        run: node scripts/sync-availability.mjs
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- docs/availability.json; then
+            echo "No availability change"
+            exit 0
+          fi
+          git config user.name "albatross-availability-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/availability.json
+          git commit -m "Update room availability snapshot"
+          git pull --rebase origin main
+          git push origin HEAD:main

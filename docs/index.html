@@ -677,47 +677,94 @@
           }
         ];
 
+        const STATIC_ROOMS = ROOMS.slice();
+        const LIVE_API = 'https://albatross-resort.vercel.app/api/availability';
+        let directApiBlocked = false;
+        let availabilitySnapshot = null;
+        let snapshotLoadedAt = 0;
+        let availabilitySource = 'static';
+
         async function fetchLivePortalRooms(guests = 2, checkIn = null, checkOut = null) {
           if (soldOut) return [];
           const today = checkIn ? new Date(checkIn) : new Date();
           const tomorrow = checkOut ? new Date(checkOut) : new Date(today);
           if (!checkOut) tomorrow.setDate(today.getDate() + 1);
           const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+          const ci = fmt(today), co = fmt(tomorrow);
+          const bnMap = {
+            single: 'প্রিমিয়াম ভিআইপি কাপল স্যুট',
+            double: 'প্রিমিয়াম ভিআইপি ফ্যামিলি স্যুট',
+            deluxe: 'কাপল ডিলাক্স স্যুট',
+            suite: 'ফ্যামিলি ডিলাক্স স্যুট',
+            family: 'কাপল ইকোনমি স্যুট',
+            'junior-suite': 'ফ্যামিলি ইকোনমি স্যুট',
+            'twin-room': 'ফ্যামিলি ইকোনমি ট্রিপল রুম'
+          };
+          const toRooms = (list) => list
+            .filter(r => Number(r.available_rooms) > 0)
+            .map(r => {
+              const base = STATIC_ROOMS.find(x => x.id === r.slug) || {};
+              const cap = Number(r.max_capacity || base.maxGuests || 2);
+              return {
+                id: r.slug,
+                name: r.display_name || base.name,
+                nameBn: bnMap[r.slug] || base.nameBn || r.display_name,
+                beds: base.beds || (cap >= 4 ? '2 large beds' : cap === 3 ? 'Triple bed' : '1 king bed'),
+                bedsBn: base.bedsBn || (cap >= 4 ? '২টি বড় বেড' : cap === 3 ? 'ট্রিপল বেড' : '১টি কিং বেড'),
+                maxGuests: cap,
+                rate: Number(r.price || base.rate || 0),
+                units: Number(r.available_rooms || 0)
+              };
+            });
+
+          // 1) Direct live API (works the moment the website allows cross-site access)
+          if (!directApiBlocked) {
+            try {
+              const ctrl = new AbortController();
+              const t = setTimeout(() => ctrl.abort(), 3500);
+              const res = await fetch(`${LIVE_API}?check_in=${ci}&check_out=${co}&guests=${guests}`, { signal: ctrl.signal });
+              clearTimeout(t);
+              if (res.ok) {
+                const data = await res.json();
+                if (Array.isArray(data.results)) {
+                  ROOMS = toRooms(data.results);
+                  availabilitySource = 'live';
+                  return ROOMS;
+                }
+              }
+            } catch {
+              directApiBlocked = true; // CORS blocked => use the 15-minute snapshot from now on
+            }
+          }
+
+          // 2) Snapshot synced from albatross-resort.vercel.app/api/availability every ~15 min (same site, no CORS)
           try {
-            const ctrl = new AbortController();
-            const t = setTimeout(() => ctrl.abort(), 3500);
-            const url = `https://www.albatrossresort.com/api/availability?check_in=${fmt(today)}&check_out=${fmt(tomorrow)}&guests=${guests}`;
-            const res = await fetch(url, { signal: ctrl.signal });
-            clearTimeout(t);
-            if (res.ok) {
-              const data = await res.json();
-              if (Array.isArray(data.results)) {
-                const bnMap = {
-                  single: 'প্রিমিয়াম ভিআইপি কাপল স্যুট',
-                  double: 'প্রিমিয়াম ভিআইপি ফ্যামিলি স্যুট',
-                  deluxe: 'কাপল ডিলাক্স স্যুট',
-                  suite: 'ফ্যামিলি ডিলাক্স স্যুট',
-                  family: 'কাপল ইকোনমি স্যুট',
-                  'junior-suite': 'ফ্যামিলি ইকোনমি স্যুট',
-                  'twin-room': 'ফ্যামিলি ইকোনমি ট্রিপল রুম'
-                };
-                ROOMS = data.results
-                  .filter(r => Number(r.available_rooms) > 0)
-                  .map(r => ({
-                    id: r.slug,
-                    name: r.display_name,
-                    nameBn: bnMap[r.slug] || r.display_name,
-                    beds: r.max_capacity >= 4 ? '2 large beds' : r.max_capacity === 3 ? 'Triple bed' : '1 king bed',
-                    bedsBn: r.max_capacity >= 4 ? '২টি বড় বেড' : r.max_capacity === 3 ? 'ট্রিপল বেড' : '১টি কিং বেড',
-                    maxGuests: Number(r.max_capacity || 2),
-                    rate: Number(r.price || 0),
-                    units: Number(r.available_rooms || 0)
-                  }));
+            if (!availabilitySnapshot || Date.now() - snapshotLoadedAt > 5 * 60 * 1000) {
+              const res = await fetch(`availability.json?t=${Date.now()}`, { cache: 'no-store' });
+              if (res.ok) {
+                availabilitySnapshot = await res.json();
+                snapshotLoadedAt = Date.now();
               }
             }
-          } catch {
-            // Browser CORS fallback uses synced live rates from albatrossresort.com
-          }
+            const snap = availabilitySnapshot;
+            if (snap && snap.nights && Array.isArray(snap.rooms)) {
+              const nightKeys = [];
+              for (let d = new Date(today); fmt(d) < co; d.setDate(d.getDate() + 1)) nightKeys.push(fmt(d));
+              if (nightKeys.length && nightKeys.every(k => snap.nights[k])) {
+                ROOMS = toRooms(snap.rooms.map(r => ({
+                  ...r,
+                  // a room is free for the stay only if it's free on EVERY night
+                  available_rooms: Math.min(...nightKeys.map(k => Number(snap.nights[k][r.slug] || 0)))
+                })));
+                availabilitySource = 'snapshot';
+                return ROOMS;
+              }
+            }
+          } catch {}
+
+          // 3) Date outside the synced window => standard room list
+          ROOMS = STATIC_ROOMS.slice();
+          availabilitySource = 'static';
           return ROOMS;
         }
 
@@ -1255,6 +1302,12 @@
             if (rest && rest.length <= 30 && !/\d/.test(rest)) draft.name = rest;
           }
           const matched = matchRooms(stay || guestsAsked ? toAsciiDigits(clean).replace(/\d{1,2}\s*(?:শে|ই|লা|st|nd|rd|th)?\s*(?:তারিখ|tarikh|tarik|date|থেকে|theke|to|-)/gi, ' ') : clean);
+          // Which room type did the guest ask for (even if it's sold out for these dates)?
+          const roomsNow = ROOMS;
+          ROOMS = STATIC_ROOMS;
+          const requestedAll = soldOut ? [] : matchRooms(stay || guestsAsked ? toAsciiDigits(clean).replace(/\d{1,2}\s*(?:শে|ই|লা|st|nd|rd|th)?\s*(?:তারিখ|tarikh|tarik|date|থেকে|theke|to|-)/gi, ' ') : clean);
+          ROOMS = roomsNow;
+          const requestedSoldOut = !matched.length && requestedAll.length && requestedAll.length < STATIC_ROOMS.length ? requestedAll : null;
           if (matched.length === 1) draft.room = matched[0];
 
           let reply = '';
@@ -1389,6 +1442,11 @@
               askBn = 'স্যার, কোন তারিখে আসবেন, আর কতজন থাকবেন?';
               askEn = 'Which dates are you planning, sir, and how many guests?';
             }
+            const soBn = requestedSoldOut ? `দুঃখিত স্যার, ${when ? when + ' ' : ''}আমাদের ${requestedSoldOut.map(r => r.nameBn).join(' আর ')} খালি নেই। তবে অন্য রুম খালি আছে স্যার! ` : '';
+            const soEn = requestedSoldOut ? `Sorry sir, our ${requestedSoldOut.map(r => r.name).join(' and ')} is not available${when ? ' ' + when : ''}. But we do have other rooms! ` : '';
+            if (soBn && !reply) reply = lang === 'bn'
+              ? `${soBn}${draft.guests ? `${toBnDigits(draft.guests)} জনের জন্য ` : 'আপনার জন্য '}আমাদের ${top.nameBn} খুব সুন্দর হবে, প্রতি রাত ${toBnDigits(top.rate)} টাকা।${alt ? ` আর ${alt.nameBn}ও আছে, প্রতি রাত ${toBnDigits(alt.rate)} টাকা।` : ''} ${askBn}`
+              : `${soEn}${draft.guests ? `For ${draft.guests} guests, ` : ''}I'd suggest our ${top.name} at ${top.rate.toLocaleString()} taka per night.${alt ? ` We also have the ${alt.name} at ${alt.rate.toLocaleString()} taka per night.` : ''} ${askEn}`;
             if (!reply) reply = lang === 'bn'
               ? `${acBn}${acBn ? '' : `জি স্যার, ${when ? when + ' ' : ''}আমাদের রুম খালি আছে! `}${draft.guests ? `${toBnDigits(draft.guests)} জনের জন্য ` : 'আপনার জন্য '}আমাদের ${top.nameBn} খুব সুন্দর হবে${descOf(top, 'bn') ? ', ' + descOf(top, 'bn') : ''}, ${top.bedsBn}, প্রতি রাত মাত্র ${toBnDigits(top.rate)} টাকা।${alt ? ` আর ${alt.nameBn}ও আছে, প্রতি রাত ${toBnDigits(alt.rate)} টাকা।` : ''} ${askBn}`
               : `${acEn}${acEn ? '' : `Yes sir, we have rooms available${when ? ' ' + when : ''}! `}${draft.guests ? `For ${draft.guests} guests, ` : ''}I think you'll really love our ${top.name}${descOf(top, 'en') ? ', ' + descOf(top, 'en') : ''}, with ${top.beds}, for up to ${top.maxGuests} guests, at just ${top.rate.toLocaleString()} taka per night.${alt ? ` We also have the ${alt.name} at ${alt.rate.toLocaleString()} taka per night.` : ''} ${askEn}`;
