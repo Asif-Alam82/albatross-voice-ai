@@ -71,7 +71,7 @@ BOOKING FLOW:
 2. When rooms ARE available, confirm warmly with: "জি স্যার, রুম হবে! <mentioned date> আমাদের রুম খালি আছে। স্যার, কী ধরনের রুম নিবেন? এসি নাকি নন-এসি?" (or English equivalent). If NO rooms are available for that date, say: "Sorry স্যার, <mentioned date> রুম হবে না।" (always repeating the exact date the guest asked for).
 3. If they say Non-AC: warmly explain that all rooms are AC, we don't have non-AC rooms, and offer the most affordable AC rooms first.
 4. Ask how many guests and nights (if not known yet), recommend the best matching room with price.
-5. Ask for their name and phone/WhatsApp number, then call create_booking so the guest gets a WhatsApp confirmation button.`;
+5. Ask for their name and phone/WhatsApp number. REMEMBER every detail the guest gives (name, phone/WhatsApp, check-in/out dates, guest count, room type) and NEVER ask again for a detail already provided. If they only give their name, thank them by name and ask only for their phone/WhatsApp number. If they only give their phone/WhatsApp number, confirm you noted it and ask only for their name. Once you have both name and phone/WhatsApp number, explicitly confirm in the guest's language that you have noted down all details ("I have noted down everything..." / "আমি আপনার সব তথ্য নোট করে নিয়েছি...") and call create_booking so the guest gets a WhatsApp confirmation button.`;
 
 const TOOL_DECLARATIONS = [
   {

@@ -1513,19 +1513,35 @@
             perfMark('lookup');
           }
 
-          const phoneMatch = clean.match(/(\+?8801\d{9}|01\d{9}|\+?\d{10,14})/);
-          const nameMatch =
-            clean.match(/(?:my name is|i am|this is|name[:\s]+)\s*([A-Za-z][A-Za-z .'-]{1,30})/i) ||
-            clean.match(/(?:আমার নাম|আমি)\s+([^\d,।!?]{2,25})/);
+          const asciiClean = toAsciiDigits(clean);
+          const phoneRawMatch = asciiClean.match(/(\+?\s*88\s*01\d[\d\s\-().]{8,14}|01\d[\d\s\-().]{8,14}|\+?\d[\d\s\-().]{9,16})/);
+          const phoneDigits = phoneRawMatch ? phoneRawMatch[1].replace(/[^\d+]/g, '') : '';
+          const phoneMatch = /^(?:\+?8801\d{9}|01\d{9}|\+?\d{10,14})$/.test(phoneDigits) ? [phoneRawMatch[1], phoneDigits] : null;
+          const cleanGuestName = (raw) => String(raw || '')
+            .replace(/\b(?:my|and|or|is|are|phone|mobile|cell|number|no|whatsapp|whats\s*app|contact|book|booking|reserve|confirm|please|sir|mam|ma'am|for|tonight|tomorrow|today)\b.*$/i, '')
+            .replace(/(?:আমার|আর|এবং|হলো|হচ্ছে|ফোন|মোবাইল|হোয়াটসঅ্যাপ|নম্বর|নাম্বার|বুক|রিজার্ভ|কনফার্ম|প্লিজ|স্যার|ম্যাম).*$/, '')
+            .replace(/[.,!?;:|।]+$/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+          const nameMatchRaw =
+            clean.match(/(?:my name is|i am|i'm|this is|call me|name[:\s]+)\s*([A-Za-z][A-Za-z .'-]{1,35})/i) ||
+            clean.match(/(?:আমার নাম|আমি|নাম[:\s]+)\s*([^\d,।!?]{2,35})/);
+          const nameMatch = nameMatchRaw ? [nameMatchRaw[0], cleanGuestName(nameMatchRaw[1])] : null;
 
           if (phoneMatch) draft.phone = phoneMatch[1];
-          if (nameMatch) draft.name = nameMatch[1].trim();
+          if (nameMatch && nameMatch[1].length >= 2) draft.name = nameMatch[1];
           const cue = detectGenderCue(clean) || (/\b(mrs|ms|miss)\.?\s|মিসেস/i.test(clean) ? 'mam' : null);
           if (cue) setGuestTitle(cue);
           else if (phoneMatch && (draft.awaitingBooking || /book|reserve|confirm|বুক|কনফার্ম/i.test(lower))) {
             // "Asif 01715900807" => the words around the number are the guest's name
-            const rest = clean.replace(phoneMatch[1], ' ').replace(/(?:phone|number|nombor|নম্বর|ফোন|amar|আমার|naam|nam|নাম|is|my|holo|হলো|book|booking|reserve|confirm|korte|chai|please|বুক|কনফার্ম|করতে|চাই|,|\.)/gi, ' ').replace(/\s+/g, ' ').trim();
-            if (rest && rest.length <= 30 && !/\d/.test(rest)) draft.name = rest;
+            const rest = cleanGuestName(asciiClean.replace(phoneMatch[0], ' ').replace(/(?:phone|number|nombor|whatsapp|mobile|নম্বর|ফোন|amar|আমার|naam|nam|নাম|is|my|holo|হলো|book|booking|reserve|confirm|korte|chai|please|বুক|কনফার্ম|করতে|চাই|,|\.)/gi, ' '));
+            if (rest && rest.length >= 2 && rest.length <= 30 && !/\d/.test(rest)) draft.name = rest;
+          } else if (draft.awaitingBooking && !draft.name && !phoneMatch && !stay && !guestsAsked && !/room|price|rate|cost|where|location|breakfast|wifi|cancel|no\b|stop|bye|thanks|ধন্যবাদ|না\b|লোকেশন|ভাড়া|দাম/i.test(lower)) {
+            // Guest replied with just their name, e.g. "Asif" or "আসিফ"
+            const bareName = cleanGuestName(clean);
+            if (bareName && bareName.length >= 2 && bareName.length <= 30 && !/\d/.test(bareName) && bareName.split(/\s+/).length <= 3) {
+              draft.name = bareName;
+            }
           }
           const matched = matchRooms(stay || guestsAsked ? toAsciiDigits(clean).replace(/\d{1,2}\s*(?:শে|ই|লা|st|nd|rd|th)?\s*(?:তারিখ|tarikh|tarik|date|থেকে|theke|to|-)/gi, ' ') : clean);
           // Which room type did the guest ask for (even if it's sold out for these dates)?
@@ -1668,7 +1684,7 @@
               : "Yes sir, we have everything you need! Every room has AC, a Smart TV, free Wi-Fi, and a private bathroom. We also have free parking, a lift, 24/7 reception, airport shuttle, and special family, honeymoon, and corporate packages.";
           }
           // 7. Contact / Phone / WhatsApp / Advance Payment / Policies
-          else if (/phone|whatsapp|contact|email|\bcall\b|advance|payment|bkash|cancel|\bpets?\b|ফোন|নম্বর|হোয়াটসঅ্যাপ|অ্যাডভান্স|পেমেন্ট|টাকা দেওয়া|বাতিল/i.test(lower)) {
+          else if (!phoneMatch && !(draft.awaitingBooking && nameMatch) && /phone|whatsapp|contact|email|\bcall\b|advance|payment|bkash|cancel|\bpets?\b|ফোন|নম্বর|হোয়াটসঅ্যাপ|অ্যাডভান্স|পেমেন্ট|টাকা দেওয়া|বাতিল/i.test(lower)) {
             reply = lang === 'bn'
               ? 'অবশ্যই স্যার! যেকোনো সময় আমাদের ২৪ ঘণ্টা রিসেপশন বা হোয়াটসঅ্যাপে কল করুন: +8801715900807। বুকিং কনফার্ম করতে সামান্য অ্যাডভান্স দিলেই হবে, বাকি টাকা চেক-ইনের সময় দেবেন স্যার।'
               : "Of course, sir! You can call or WhatsApp our 24/7 reception anytime at +8801715900807, or email stay@albatrossresort.com. Just a small advance confirms your room, and you can pay the rest at check-in.";
@@ -1681,7 +1697,12 @@
               : `Sorry sir, no room available${when ? ` ${when}` : ''}. I'm truly sorry, sir! If you tell me another date, I'll check it for you right away, or you can call our front desk at +8801715900807.`;
             showSuites = [];
           }
-          // 9. Complete booking when phone is provided (P0-3: validated + safe fallback)
+          // 9. Remember partial booking info (only name or only phone) & complete booking when phone is provided
+          else if (draft.awaitingBooking && draft.name && !draft.phone) {
+            reply = lang === 'bn'
+              ? `জি স্যার, আপনার নাম ${draft.name} নোট করে নিয়েছি। এখন শুধু আপনার মোবাইল বা হোয়াটসঅ্যাপ নম্বরটা বলবেন?`
+              : `Thank you, ${draft.name}! I've noted down your name. Now could you please share your mobile or WhatsApp number?`;
+          }
           else if ((draft.awaitingBooking || /book|reserve|confirm|বুক|রিজার্ভ|কনফার্ম/i.test(lower)) && draft.phone) {
             const chosen = draft.room || matched[0] || ROOMS[0];
             const check = validateBookingInput({
@@ -1721,11 +1742,20 @@
                   ? 'দুঃখিত স্যার, এই মুহূর্তে রুমটি খালি নেই। অন্য কোনো তারিখ বা রুম বলুন, অথবা রিসেপশনে +8801715900807 নম্বরে কল করুন।'
                   : 'Sorry sir, that room is not available right now. Please try another date or call our front desk at +8801715900807.';
               }
+            } else if (!draft.name && !draft.askedNameAfterPhone) {
+              draft.phone = check.phone;
+              draft.awaitingBooking = true;
+              draft.askedNameAfterPhone = true;
+              reply = lang === 'bn'
+                ? `জি স্যার, আপনার নম্বর ${check.phone} নোট করে নিয়েছি। বুকিংটা সম্পন্ন করতে আপনার নামটা একটু বলবেন?`
+                : `Thank you, sir! I've noted down your number ${check.phone}. May I please have your name to complete the booking?`;
             } else {
               const id = 'ALB-' + Math.random().toString(36).slice(2, 7).toUpperCase();
               const unverifiedNote = availabilitySource === 'static' && draft.checkIn
                 ? (lang === 'bn' ? ' (রিসেপশন হোয়াটসঅ্যাপে লাইভ খালি রুম নিশ্চিত করবেন)' : ' (Reception will confirm live availability on WhatsApp)')
                 : '';
+              const detailSummaryBn = `${draft.checkIn ? `, তারিখ ${stayLabel('bn')}` : ''}${draft.guests ? `, ${toBnDigits(draft.guests)} জন` : ''}`;
+              const detailSummaryEn = `${draft.checkIn ? `, ${stayLabel('en')}` : ''}${draft.guests ? `, ${draft.guests} guests` : ''}`;
               const waText = encodeURIComponent(
                 `Assalamu Alaikum Albatross Resort!\nBooking Request ${id}\nGuest: ${draft.name || 'Guest'}\nPhone: ${check.phone}\nRoom: ${chosen.name}\nRate: BDT ${chosen.rate}/night${draft.checkIn ? `\nDates: ${stayLabel('en')}` : ''}${draft.guests ? `\nGuests: ${draft.guests}` : ''}${availabilitySource === 'static' && draft.checkIn ? '\nNote: Please verify live availability for these dates.' : ''}`
               );
@@ -1738,8 +1768,8 @@
               };
               draft = {};
               reply = lang === 'bn'
-                ? `অনেক অনেক ধন্যবাদ ${bookingObj.name}! খুব খুশি হলাম স্যার! আপনার বুকিং রিকোয়েস্ট নম্বর ${id}, ${chosen.nameBn}, প্রতি রাত ${chosen.rate} টাকা।${unverifiedNote} নিচের হোয়াটসঅ্যাপ বাটনে ট্যাপ করলেই কনফার্ম হয়ে যাবে। আপনার জন্য অপেক্ষায় থাকলাম স্যার!`
-                : `Thank you so much, ${bookingObj.name}! I'm really happy for you, sir! Your booking request ${id} for the ${chosen.name} at ${chosen.rate.toLocaleString()} taka per night is logged.${unverifiedNote} Just tap Confirm on WhatsApp below, and we'll be waiting to welcome you!`;
+                ? `জি স্যার, আমি আপনার সব তথ্য নোট করে নিয়েছি—নাম ${bookingObj.name}, নম্বর ${bookingObj.phone}, ${chosen.nameBn}${detailSummaryBn} (প্রতি রাত ${toBnDigits(chosen.rate)} টাকা)। আপনার বুকিং রিকোয়েস্ট নম্বর ${id}।${unverifiedNote} নিচের হোয়াটসঅ্যাপ বাটনে ট্যাপ করলেই বুকিং কনফার্ম হয়ে যাবে। আপনার জন্য অপেক্ষায় থাকলাম স্যার!`
+                : `Thank you, ${bookingObj.name}! I have noted down everything—your name ${bookingObj.name}, phone ${bookingObj.phone}, ${chosen.name}${detailSummaryEn} at ${chosen.rate.toLocaleString()} taka per night. Your booking request ${id} is logged.${unverifiedNote} Just tap Confirm on WhatsApp below to complete your booking, and we'll be waiting to welcome you, sir!`;
             }
           }
           // 10. Start booking flow
