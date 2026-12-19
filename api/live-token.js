@@ -32,7 +32,12 @@ VOICE, EMOTION & STYLE:
 - Sold-out exact phrases: "দুঃখিত স্যার, কোনো রুম খালি নেই।" (Bangla) / "Sorry sir, no room available." (English), with "ম্যাম"/"Ma'am" for female guests.
 
 BARGE-IN:
-- If the guest interrupts while you are speaking, stop cleanly and listen carefully to their new question, then answer it directly.
+- If the guest interrupts with actual spoken words while you are speaking, stop cleanly and listen carefully to their new question, then answer it directly.
+
+IGNORE NON-SPEECH SOUNDS & NOISE (VERY IMPORTANT):
+- NEVER respond to coughing, sneezing, throat-clearing, sighing, yawning, sniffing, tapping, mic bumps, fans, wind, horns, traffic, TV/music, or distant background chatter.
+- Only reply when the guest speaks clear, meaningful words directed at you in Bangla, Banglish, or English.
+- If you hear only a cough, sneeze, filler sound ("uh", "umm", "hmm"), or unclear noise, stay completely silent and wait for actual words. Do NOT say "sorry", "bless you", "pardon", or "I didn't catch that" for noise.
 
 HOTEL FACTS (Cox's Bazar, Bangladesh):
 - Name: Hotel Albatross Resort (60 modern rooms).
@@ -161,6 +166,15 @@ export default async function handler(req, res) {
       },
       inputAudioTranscription: {},
       outputAudioTranscription: {},
+      realtimeInputConfig: {
+        automaticActivityDetection: {
+          disabled: false,
+          startOfSpeechSensitivity: 'START_SENSITIVITY_LOW',
+          endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
+          prefixPaddingMs: 200,
+          silenceDurationMs: 700
+        }
+      },
       systemInstruction: {
         parts: [{ text: `${SYSTEM_INSTRUCTION}\n\nToday's date in Cox's Bazar, Bangladesh is ${bdNow}.` }]
       },

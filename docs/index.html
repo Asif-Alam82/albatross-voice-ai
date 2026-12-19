@@ -1711,6 +1711,18 @@
           return a + ' ' + b;
         }
 
+        // Ignore coughs, sneezes, throat-clearing, fillers, and non-word noise — only react to real words
+        const NOISE_ONLY_RE = /^(?:u+h+|u+m+|h+m+|m+m+|e+r+|a+h+|o+h+|e+h+|sh+|t+s+|ps+|ha+|he+|ho+|ach+o+|a+ch+u+|ha+ch+|hach+i+|cough|sneeze|sniff|sigh|yawn|um+|uh+|hmm+|আ+হ+|উ+ম+|হু+ম+|ও+হ+|এ+হ+|হা+|হ্যাঁ?চি|হাঁচি|কাশি|[^\p{L}\p{M}\p{N}]+)$/iu;
+        function isNoiseOnly(text) {
+          const clean = String(text || '').trim();
+          if (!clean) return true;
+          const words = toAsciiDigits(clean).replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+          if (!words.length) return true;
+          // Keep if at least one token is a real word (not a filler/cough/sneeze sound)
+          const real = words.filter(w => w.length >= 2 && !NOISE_ONLY_RE.test(w));
+          return real.length === 0;
+        }
+
         function finalizeTurn() {
           clearTimeout(silenceTimer);
           silenceTimer = null;
@@ -1718,7 +1730,7 @@
           pendingSpeech = '';
           sessionText = '';
           turnStartedAt = 0;
-          if (!text || isProcessingSpeech || !callActive) return;
+          if (!text || isNoiseOnly(text) || isProcessingSpeech || !callActive) return;
           echoRef = '';
           processUserText(text);
         }
@@ -1736,7 +1748,7 @@
         let echoRef = '';            // what she is saying (to ignore her own voice coming back into the mic)
 
         const normWords = (t) => toAsciiDigits(String(t).toLowerCase())
-          .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+          .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
           .split(/\s+/).filter(w => w.length > 1);
 
         function isEcho(text) {
@@ -1801,9 +1813,10 @@
             for (let i = 0; i < e.results.length; i++) {
               const t = e.results[i][0].transcript;
               if (spokenDuringTts[i] === undefined) spokenDuringTts[i] = bargeInActive;
-              // Ignore her own voice leaking from the speaker into the mic
+              // Ignore coughs, sneezes, fillers, and her own voice leaking from the speaker into the mic
+              if (isNoiseOnly(t)) continue;
               if (spokenDuringTts[i] && isEcho(t)) continue;
-              if (spokenDuringTts[i] && bargeInActive && t.trim().length >= 2) realDuringTts = true;
+              if (spokenDuringTts[i] && bargeInActive) realDuringTts = true;
               if (e.results[i].isFinal) finals = joinSpeech(finals, t);
               else interim += t;
             }
@@ -2148,34 +2161,27 @@
                 liveInCtx = new AudioCtx();
                 if (liveInCtx.state === 'suspended') await liveInCtx.resume().catch(() => {});
                 const src = liveInCtx.createMediaStreamSource(liveStream);
+                // Voice-band filter: cuts fan/wind/bump rumble (<120Hz) and sharp hiss/clicks (>3800Hz)
+                const hp = liveInCtx.createBiquadFilter();
+                hp.type = 'highpass';
+                hp.frequency.value = 120;
+                const lp = liveInCtx.createBiquadFilter();
+                lp.type = 'lowpass';
+                lp.frequency.value = 3800;
                 liveProc = liveInCtx.createScriptProcessor(4096, 1, 1);
                 liveProc.onaudioprocess = (e) => {
                   if (!liveActive || !liveWs || liveWs.readyState !== 1) return;
                   const input = e.inputBuffer.getChannelData(0);
-                  // Client-side fast barge-in: if guest clearly speaks over her, mute immediately
-                  if (liveSpeaking) {
-                    let sum = 0;
-                    for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
-                    const rms = Math.sqrt(sum / input.length);
-                    if (rms > 0.055) {
-                      liveLoudFrames++;
-                      if (liveLoudFrames >= 2) {
-                        stopAllLiveAudio();
-                        liveLoudFrames = 0;
-                        setState('listening', lastLang === 'bn' ? applyTitle('জি স্যার, শুনছি…') : applyTitle('Yes sir, I\'m listening…'));
-                      }
-                    } else {
-                      liveLoudFrames = 0;
-                    }
-                  } else {
-                    liveLoudFrames = 0;
-                  }
+                  // Let Gemini Live's neural VAD decide barge-in on actual words (not raw loudness),
+                  // so a cough, sneeze, or bump never cuts her off falsely.
                   const pcm = downsampleTo16k(input, liveInCtx.sampleRate);
                   ws.send(JSON.stringify({
                     realtimeInput: { audio: { data: int16ToBase64(pcm), mimeType: 'audio/pcm;rate=16000' } }
                   }));
                 };
-                src.connect(liveProc);
+                src.connect(hp);
+                hp.connect(lp);
+                lp.connect(liveProc);
                 liveProc.connect(liveInCtx.destination);
               } catch (err) {
                 console.warn('Mic stream failed:', err);
