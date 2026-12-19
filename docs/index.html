@@ -677,12 +677,12 @@
           }
         ];
 
-        async function fetchLivePortalRooms(guests = 2) {
+        async function fetchLivePortalRooms(guests = 2, checkIn = null, checkOut = null) {
           if (soldOut) return [];
-          const today = new Date();
-          const tomorrow = new Date(today);
-          tomorrow.setDate(today.getDate() + 1);
-          const fmt = (d) => d.toISOString().slice(0, 10);
+          const today = checkIn ? new Date(checkIn) : new Date();
+          const tomorrow = checkOut ? new Date(checkOut) : new Date(today);
+          if (!checkOut) tomorrow.setDate(today.getDate() + 1);
+          const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
           try {
             const ctrl = new AbortController();
             const t = setTimeout(() => ctrl.abort(), 3500);
@@ -866,7 +866,7 @@
           if (preferredLang === 'bn-BD') return 'bn';
           if (preferredLang === 'en-US') return 'en';
           if (/[\u0980-\u09FF]/.test(text)) return 'bn';
-          if (/\b(apnader|apnar|kemon|achen|ache|ase|kono|ajke|kalke|room ache|khali|koto|taka|ami|amra|bhai|vai|dorkar|lagbe|korbo|bhalo|dhonnobad|cox bazar e|thakbo|vara|bhara|rat|din)\b/i.test(text) && !/\b(room available|book a room|how much|price|check in|hello|please)\b/i.test(text)) {
+          if (/\b(apnader|apnar|kemon|achen|ache|ase|kono|ajke|kalke|room ache|khali|koto|taka|ami|amra|bhai|vai|dorkar|lagbe|korbo|bhalo|dhonnobad|cox bazar e|thakbo|vara|bhara|rat|din|tarikh|tarik|hobe|theke|jon|porshu|kalke|ajke|asbo|ashbo)\b/i.test(text) && !/\b(room available|book a room|how much|price|check in|hello|please)\b/i.test(text)) {
             return 'bn';
           }
           return 'en';
@@ -1034,6 +1034,130 @@
           await speakWithBrowserTTS(text, lang);
         }
 
+        // ===== Date understanding: "apnader 25 tarikh ki room hobe?", "২৫ থেকে ২৭ ডিসেম্বর", "kalke", "আগামী শুক্রবার" =====
+        const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
+        const toAsciiDigits = (t) => t.replace(/[০-৯]/g, d => String(BN_DIGITS.indexOf(d)));
+        const toBnDigits = (t) => String(t).replace(/\d/g, d => BN_DIGITS[d]);
+        const BN_NUM_WORDS = {
+          'একত্রিশ': 31, 'ত্রিশ': 30, 'উনত্রিশ': 29, 'আঠাশ': 28, 'সাতাশ': 27, 'ছাব্বিশ': 26, 'পঁচিশ': 25, 'পচিশ': 25,
+          'চব্বিশ': 24, 'তেইশ': 23, 'বাইশ': 22, 'একুশ': 21, 'বিশ': 20, 'উনিশ': 19, 'আঠারো': 18, 'সতেরো': 17,
+          'ষোলো': 16, 'ষোল': 16, 'পনেরো': 15, 'পনের': 15, 'চৌদ্দ': 14, 'তেরো': 13, 'বারো': 12, 'এগারো': 11,
+          'দশ': 10, 'নয়': 9, 'আট': 8, 'সাত': 7, 'ছয়': 6, 'পাঁচ': 5, 'চার': 4, 'তিন': 3, 'দুই': 2, 'পহেলা': 1, 'এক': 1
+        };
+        const MONTHS = [
+          ['january', 'jan', 'জানুয়ারি', 'জানুয়ারী'], ['february', 'feb', 'ফেব্রুয়ারি', 'ফেব্রুয়ারী'], ['march', 'mar', 'মার্চ'],
+          ['april', 'apr', 'এপ্রিল'], ['মে'], ['june', 'jun', 'জুন'], ['july', 'jul', 'জুলাই'],
+          ['august', 'aug', 'আগস্ট', 'অগাস্ট'], ['september', 'sep', 'সেপ্টেম্বর'], ['october', 'oct', 'অক্টোবর'],
+          ['november', 'nov', 'নভেম্বর'], ['december', 'dec', 'ডিসেম্বর']
+        ];
+        const MONTH_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+        const MONTH_BN = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+        const WEEKDAYS = [
+          ['sunday', 'robibar', 'রবিবার', 'রোববার'], ['monday', 'sombar', 'সোমবার'], ['tuesday', 'mongolbar', 'মঙ্গলবার'],
+          ['wednesday', 'budhbar', 'বুধবার'], ['thursday', 'brihospotibar', 'বৃহস্পতিবার'], ['friday', 'shukrobar', 'sukrobar', 'শুক্রবার'],
+          ['saturday', 'shonibar', 'sonibar', 'শনিবার']
+        ];
+
+        function findMonth(t) {
+          if (/\b\d{1,2}\s*(?:st|nd|rd|th)?\s*may\b|\bmay\s*\d{1,2}\b/i.test(t)) return 4; // "may" only when next to a date
+          for (let m = 0; m < 12; m++) {
+            for (const name of MONTHS[m]) {
+              const re = /^[a-z]+$/.test(name)
+                ? new RegExp(`\\b${name}\\b`, 'i')
+                : name === 'মে'
+                  ? /(?<![\u0980-\u09FF])মে(?![\u0980-\u09FF])/
+                  : new RegExp(`(?<![\\u0980-\\u09FF])${name}`);
+              if (re.test(t)) return m;
+            }
+          }
+          return -1;
+        }
+
+        function buildDate(day, month) {
+          const now = new Date();
+          now.setHours(0, 0, 0, 0);
+          let y = now.getFullYear();
+          let m = month >= 0 ? month : now.getMonth();
+          let d = new Date(y, m, day);
+          if (d < now) {
+            if (month >= 0) d = new Date(y + 1, m, day);       // that month already passed => next year
+            else d = new Date(y, m + 1, day);                   // that day passed this month => next month
+          }
+          return d;
+        }
+
+        function parseStayDates(raw) {
+          let t = toAsciiDigits(raw.toLowerCase());
+          for (const [w, n] of Object.entries(BN_NUM_WORDS)) {
+            t = t.replace(new RegExp(w + '(?=\\s*(?:শে|ই|লা|তারিখ|থেকে|-|জানু|ফেব্রু|মার্চ|এপ্রিল|মে|জুন|জুলাই|আগস্ট|সেপ্টে|অক্টো|নভে|ডিসে))', 'g'), String(n));
+          }
+          const month = findMonth(t);
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const addDays = (n) => { const d = new Date(today); d.setDate(d.getDate() + n); return d; };
+          let checkIn = null, checkOut = null;
+
+          const SUF = '(?:\\s*(?:শে|ই|লা|st|nd|rd|th))?';
+          const CTX = '(?:\\s*(?:তারিখ|tarikh|tarik|date|তাং))';
+          const range = t.match(new RegExp(`\\b(\\d{1,2})${SUF}${CTX}?\\s*(?:-|–|to|theke|থেকে|hote|হতে|porjonto)\\s*(\\d{1,2})${SUF}`));
+          const hasCtx = new RegExp(CTX).test(t) || month >= 0 || /\d{1,2}\s*(?:শে|st|nd|rd|th)\b/.test(t);
+          if (range && hasCtx && +range[1] >= 1 && +range[1] <= 31 && +range[2] <= 31) {
+            checkIn = buildDate(+range[1], month);
+            checkOut = buildDate(+range[2], month);
+            if (checkOut <= checkIn) checkOut = new Date(checkIn.getFullYear(), checkIn.getMonth() + 1, +range[2]);
+          } else {
+            const MON = MONTHS.flat().filter(n => n.length > 2).concat(['may']).join('|');
+            const single =
+              t.match(new RegExp(`\\b(\\d{1,2})${SUF}\\s*(?:${CTX.slice(3, -1)}|${MON})`)) ||
+              t.match(new RegExp(`(?:${MON})\\s*(\\d{1,2})\\b`)) ||
+              t.match(new RegExp(`\\b(\\d{1,2})(?:শে|st|nd|rd|th)\\b`));
+            if (single && +single[1] >= 1 && +single[1] <= 31) checkIn = buildDate(+single[1], month);
+            else if (/\b(ajke|aaj|today|tonight)\b|আজ/.test(t)) checkIn = addDays(0);
+            else if (/\b(porshu|porsu|day after tomorrow)\b|পরশু/.test(t)) checkIn = addDays(2);
+            else if (/\b(kalke|kal|tomorrow)\b|আগামীকাল|(?<![\u0980-\u09FF])কাল(?!ো)/.test(t)) checkIn = addDays(1);
+            else {
+              for (let w = 0; w < 7; w++) {
+                if (WEEKDAYS[w].some(n => (/^[a-z]+$/.test(n) ? new RegExp(`\\b${n}\\b`) : new RegExp(n)).test(t))) {
+                  let diff = (w - today.getDay() + 7) % 7;
+                  if (diff === 0) diff = 7;
+                  checkIn = addDays(diff);
+                  break;
+                }
+              }
+            }
+          }
+          if (!checkIn) return null;
+          const nightsM = t.match(/(\d{1,2})\s*(?:rat|raat|night|nights|রাত|দিন|din)/);
+          if (!checkOut) {
+            checkOut = new Date(checkIn);
+            checkOut.setDate(checkOut.getDate() + (nightsM ? Math.min(+nightsM[1], 30) : 1));
+          }
+          return { checkIn, checkOut, explicitNights: !!(range || nightsM) };
+        }
+
+        function parseGuests(raw) {
+          const t = toAsciiDigits(raw.toLowerCase());
+          const m = t.match(/(\d{1,2})\s*(?:jon|জন|জনের|guest|guests|person|persons|people|adult|adults|member|members)/);
+          if (m) return +m[1];
+          const w = t.match(/(দুই|তিন|চার|পাঁচ|ছয়|সাত|আট)\s*জন/);
+          return w ? BN_NUM_WORDS[w[1]] : null;
+        }
+
+        function dateLabel(d, lang) {
+          return lang === 'bn' ? `${toBnDigits(d.getDate())} ${MONTH_BN[d.getMonth()]}` : `${d.getDate()} ${MONTH_EN[d.getMonth()]}`;
+        }
+
+        function stayLabel(lang) {
+          if (!draft.checkIn) return '';
+          const nights = Math.round((draft.checkOut - draft.checkIn) / 86400000);
+          if (nights > 1) {
+            return lang === 'bn'
+              ? `${dateLabel(draft.checkIn, 'bn')} থেকে ${dateLabel(draft.checkOut, 'bn')} পর্যন্ত, ${toBnDigits(nights)} রাতের জন্য`
+              : `from ${dateLabel(draft.checkIn, 'en')} to ${dateLabel(draft.checkOut, 'en')}, ${nights} nights`;
+          }
+          return lang === 'bn' ? `${dateLabel(draft.checkIn, 'bn')} তারিখে` : `on ${dateLabel(draft.checkIn, 'en')}`;
+        }
+
         function matchRooms(text) {
           if (soldOut) return [];
           const t = text.toLowerCase();
@@ -1064,9 +1188,15 @@
           addMsg('user', clean, lang);
 
           const lower = clean.toLowerCase();
-          if (/room|suite|availab|price|rate|cost|stay|night|vip|deluxe|economy|couple|family|book|reserve|ache|ase|রুম|স্যুট|খালি|ভাড়া|দাম|কত|বুক/i.test(lower)) {
-            liveStatus.textContent = lang === 'bn' ? 'পোর্টাল চেক করা হচ্ছে…' : 'Checking portal.albatrossresort.com…';
-            await fetchLivePortalRooms();
+          const stay = parseStayDates(clean);
+          const guestsAsked = parseGuests(clean);
+          if (stay) { draft.checkIn = stay.checkIn; draft.checkOut = stay.checkOut; }
+          if (guestsAsked) draft.guests = guestsAsked;
+          if (stay || guestsAsked || /room|suite|availab|price|rate|cost|stay|night|vip|deluxe|economy|couple|family|book|reserve|ache|ase|hobe|tarikh|রুম|স্যুট|খালি|ভাড়া|দাম|কত|বুক|হবে|তারিখ/i.test(lower)) {
+            liveStatus.textContent = lang === 'bn'
+              ? `পোর্টাল চেক করা হচ্ছে${draft.checkIn ? ' (' + stayLabel('bn') + ')' : ''}…`
+              : `Checking portal.albatrossresort.com${draft.checkIn ? ' (' + stayLabel('en') + ')' : ''}…`;
+            await fetchLivePortalRooms(draft.guests || 2, draft.checkIn, draft.checkOut);
           }
 
           const phoneMatch = clean.match(/(\+?8801\d{9}|01\d{9}|\+?\d{10,14})/);
@@ -1076,7 +1206,7 @@
 
           if (phoneMatch) draft.phone = phoneMatch[1];
           if (nameMatch) draft.name = nameMatch[1].trim();
-          const matched = matchRooms(clean);
+          const matched = matchRooms(stay || guestsAsked ? toAsciiDigits(clean).replace(/\d{1,2}\s*(?:শে|ই|লা|st|nd|rd|th)?\s*(?:তারিখ|tarikh|tarik|date|থেকে|theke|to|-)/gi, ' ') : clean);
           if (matched.length === 1) draft.room = matched[0];
 
           let reply = '';
@@ -1096,40 +1226,41 @@
               : `Oh, I'd love to tell you, sir! Albatross Resort is on Kalatali Road, right near Sugandha Point in Cox's Bazar, just a 10-minute walk from the sea beach. We have 60 lovely rooms, our Jhawban Restaurant with room service, 24/7 reception, free Wi-Fi, and free parking. We would be truly happy to welcome you, sir!`;
           }
           // 3. Check-in / Check-out times
-          else if (/check[\s-]?in|check[\s-]?out|timing|চেক[\s-]?ইন|চেক[\s-]?আউট|কয়টায়/i.test(lower)) {
+          else if (!stay && /check[\s-]?in|check[\s-]?out|timing|চেক[\s-]?ইন|চেক[\s-]?আউট|কয়টায়/i.test(lower)) {
             reply = lang === 'bn'
               ? 'জি স্যার! চেক-ইন দুপুর ১২টায়, আর চেক-আউট সকাল ১১টায়। আমাদের রিসেপশন ২৪ ঘণ্টা খোলা, তাই যেকোনো সময় চলে আসতে পারেন স্যার। রুম খালি থাকলে আর্লি চেক-ইনও করে দেব, চিন্তা করবেন না!'
               : "Of course, sir! Check-in is at 12 noon, and check-out is at 11 in the morning. Our front desk is open 24/7, so you can arrive anytime. And if a room is ready, we'll happily arrange early check-in for you!";
           }
           // 4. Restaurant / Food / Breakfast
-          else if (/restaurant|food|breakfast|lunch|dinner|eat|meal|খাবার|রেস্টুরেন্ট|নাস্তা|লাঞ্চ|ডিনার|ঝাউবন/i.test(lower)) {
+          else if (/restaurant|food|breakfast|lunch|dinner|\beat\b|meal|খাবার|রেস্টুরেন্ট|নাস্তা|লাঞ্চ|ডিনার|ঝাউবন/i.test(lower)) {
             reply = lang === 'bn'
               ? 'জি স্যার, খাবার নিয়ে একদম চিন্তা নেই! আমাদের নিচতলায় ঝাউবন রেস্টুরেন্ট আছে। বাংলাদেশি, চাইনিজ, ইন্ডিয়ান আর ফাস্ট ফুড সব পাবেন, রুম সার্ভিসও আছে। সকালের নাস্তা ৭টা থেকে ১০টা, দুপুরের খাবার ১টা থেকে ৪টা, আর রাতের খাবার ৮টা থেকে ১১টা পর্যন্ত স্যার।'
               : "Oh, you'll love our food, sir! Our Jhawban Restaurant on the ground floor serves Bangladeshi, Chinese, Indian, and fast food, with room service too. Breakfast is 7 to 10 AM, lunch 1 to 4 PM, and dinner 8 to 11 PM.";
           }
           // 5. Location / Beach / Airport
-          else if (/location|where|address|beach|airport|distance|far|কোথায়|ঠিকানা|বিচ|সমুদ্র|এয়ারপোর্ট|কতদূর/i.test(lower)) {
+          else if (/location|where|address|beach|airport|distance|\bfar\b|কোথায়|ঠিকানা|বিচ|সমুদ্র|এয়ারপোর্ট|কতদূর/i.test(lower)) {
             reply = lang === 'bn'
               ? 'জি স্যার! আমরা কলাতলী রোডে, সুগন্ধা পয়েন্টের একদম কাছে। সুগন্ধা বিচ মাত্র ১০ মিনিটের হাঁটা পথ, আর এয়ারপোর্ট থেকে মাত্র ২.৬ কিলোমিটার। চাইলে আমরা এয়ারপোর্ট থেকে আপনাকে নিয়েও আসতে পারি স্যার!'
               : "We're in a lovely spot, sir! Plot 65, Block A, Kalatali Road, near Sugandha Point, Cox's Bazar. The beach is just a 10-minute walk, and the airport is only 2.6 kilometers away. We can even pick you up from the airport if you like!";
           }
           // 6. Amenities (Wi-Fi, Parking, AC, Lift, Shuttle, Group packages)
-          else if (/wifi|wi-fi|parking|ac|air condition|lift|elevator|shuttle|amenities|facilities|group|corporate|honeymoon|ওয়াইফাই|পার্কিং|এসি|লিফট|সুবিধা|প্যাকেজ/i.test(lower)) {
+          else if (/wifi|wi-fi|parking|\bac\b|air condition|\blift\b|elevator|shuttle|amenities|facilities|group|corporate|honeymoon|ওয়াইফাই|পার্কিং|এসি|লিফট|সুবিধা|প্যাকেজ/i.test(lower)) {
             reply = lang === 'bn'
               ? 'জি স্যার, সব সুবিধাই আছে! প্রতিটি রুমে এসি, স্মার্ট টিভি, ফ্রি ওয়াইফাই আর প্রাইভেট বাথরুম। এছাড়া ফ্রি পার্কিং, লিফট, ২৪ ঘণ্টা রিসেপশন, লন্ড্রি, এয়ারপোর্ট শাটল, আর ফ্যামিলি, হানিমুন ও কর্পোরেট প্যাকেজও আছে স্যার।'
               : "Yes sir, we have everything you need! Every room has AC, a Smart TV, free Wi-Fi, and a private bathroom. We also have free parking, a lift, 24/7 reception, airport shuttle, and special family, honeymoon, and corporate packages.";
           }
           // 7. Contact / Phone / WhatsApp / Advance Payment / Policies
-          else if (/phone|whatsapp|contact|email|call|advance|payment|bkash|cancel|pet|ফোন|নম্বর|হোয়াটসঅ্যাপ|অ্যাডভান্স|পেমেন্ট|টাকা দেওয়া|বাতিল/i.test(lower)) {
+          else if (/phone|whatsapp|contact|email|\bcall\b|advance|payment|bkash|cancel|\bpets?\b|ফোন|নম্বর|হোয়াটসঅ্যাপ|অ্যাডভান্স|পেমেন্ট|টাকা দেওয়া|বাতিল/i.test(lower)) {
             reply = lang === 'bn'
               ? 'অবশ্যই স্যার! যেকোনো সময় আমাদের ২৪ ঘণ্টা রিসেপশন বা হোয়াটসঅ্যাপে কল করুন: +8801715900807। বুকিং কনফার্ম করতে সামান্য অ্যাডভান্স দিলেই হবে, বাকি টাকা চেক-ইনের সময় দেবেন স্যার।'
               : "Of course, sir! You can call or WhatsApp our 24/7 reception anytime at +8801715900807, or email stay@albatrossresort.com. Just a small advance confirms your room, and you can pay the rest at check-in.";
           }
-          // 8. Sold-out check
-          else if (soldOut) {
+          // 8. Sold-out check (simulated toggle, or live portal shows 0 rooms for the asked dates)
+          else if (soldOut || !ROOMS.length) {
+            const when = draft.checkIn ? stayLabel(lang) : '';
             reply = lang === 'bn'
-              ? 'দুঃখিত স্যার, কোনো রুম খালি নেই। আমি সত্যিই খুব দুঃখিত স্যার! আপনি চাইলে অন্য কোনো তারিখ বলুন, আমি এখনই চেক করে দিচ্ছি। অথবা আমাদের রিসেপশনে +8801715900807 নম্বরে কল করতে পারেন।'
-              : "Sorry sir, no room available. I'm truly sorry, sir! If you tell me another date, I'll check it for you right away, or you can call our front desk at +8801715900807.";
+              ? `দুঃখিত স্যার, কোনো রুম খালি নেই।${when ? ` ${when} আমাদের সব রুম বুকড।` : ''} আমি সত্যিই খুব দুঃখিত স্যার! আপনি চাইলে অন্য কোনো তারিখ বলুন, আমি এখনই চেক করে দিচ্ছি। অথবা আমাদের রিসেপশনে +8801715900807 নম্বরে কল করতে পারেন।`
+              : `Sorry sir, no room available.${when ? ` We are fully booked ${when}.` : ''} I'm truly sorry, sir! If you tell me another date, I'll check it for you right away, or you can call our front desk at +8801715900807.`;
             showSuites = [];
           }
           // 9. Complete booking when phone is provided
@@ -1137,7 +1268,7 @@
             const chosen = draft.room || matched[0] || ROOMS[3];
             const id = 'ALB-' + Math.random().toString(36).slice(2, 7).toUpperCase();
             const waText = encodeURIComponent(
-              `Assalamu Alaikum Albatross Resort!\nBooking Request ${id}\nGuest: ${draft.name || 'Guest'}\nPhone: ${draft.phone}\nRoom: ${chosen.name}\nRate: BDT ${chosen.rate}/night`
+              `Assalamu Alaikum Albatross Resort!\nBooking Request ${id}\nGuest: ${draft.name || 'Guest'}\nPhone: ${draft.phone}\nRoom: ${chosen.name}\nRate: BDT ${chosen.rate}/night${draft.checkIn ? `\nDates: ${stayLabel('en')}` : ''}${draft.guests ? `\nGuests: ${draft.guests}` : ''}`
             );
             bookingObj = {
               id,
@@ -1158,17 +1289,40 @@
             draft.awaitingBooking = true;
             showSuites = matched;
             reply = lang === 'bn'
-              ? `জি স্যার, অবশ্যই! খুব ভালো সিদ্ধান্ত! আমাদের ${top.nameBn} খালি আছে, প্রতি রাত ${top.rate} টাকা। স্যার, আপনার নাম আর ফোন বা হোয়াটসঅ্যাপ নম্বরটা একটু বলবেন?`
-              : `Wonderful choice, sir! Our ${top.name} is available at ${top.rate.toLocaleString()} taka per night. May I have your name and your phone or WhatsApp number, please?`;
+              ? `জি স্যার, অবশ্যই! খুব ভালো সিদ্ধান্ত! ${draft.checkIn ? stayLabel('bn') + ' ' : ''}আমাদের ${top.nameBn} খালি আছে, প্রতি রাত ${toBnDigits(top.rate)} টাকা। স্যার, আপনার নাম আর ফোন বা হোয়াটসঅ্যাপ নম্বরটা একটু বলবেন?`
+              : `Wonderful choice, sir! Our ${top.name} is available${draft.checkIn ? ' ' + stayLabel('en') : ''} at ${top.rate.toLocaleString()} taka per night. May I have your name and your phone or WhatsApp number, please?`;
           }
           // 11. Room availability / prices / recommendations
-          else if (/room|suite|availab|price|rate|cost|stay|night|vip|deluxe|couple|family|ache|ase|রুম|স্যুট|খালি|ভাড়া|দাম|কত|থাক/i.test(lower)) {
-            const top = matched[0] || ROOMS[0];
-            const alt = matched[1];
-            showSuites = matched;
+          else if (stay || guestsAsked || /room|suite|availab|price|rate|cost|stay|night|vip|deluxe|couple|family|ache|ase|hobe|tarikh|রুম|স্যুট|খালি|ভাড়া|দাম|কত|থাক|হবে|তারিখ/i.test(lower)) {
+            let list = matched.length ? matched : ROOMS;
+            if (draft.guests) {
+              const fit = list.filter(r => r.maxGuests >= draft.guests);
+              list = fit.length ? fit : ROOMS.filter(r => r.maxGuests >= draft.guests);
+              if (!list.length) list = ROOMS;
+            }
+            const top = list[0];
+            const alt = list[1];
+            showSuites = list;
+            draft.room = top;
+            const when = draft.checkIn ? stayLabel(lang) : '';
+            let askBn, askEn;
+            if (draft.checkIn && draft.guests) {
+              draft.awaitingBooking = true;
+              askBn = 'স্যার, বুক করে দেব? আপনার নাম আর ফোন নম্বরটা বলবেন?';
+              askEn = 'Shall I book it for you, sir? May I have your name and phone number?';
+            } else if (draft.checkIn) {
+              askBn = 'স্যার, কতজন থাকবেন, আর কয় রাত থাকবেন?';
+              askEn = 'How many guests, sir, and for how many nights?';
+            } else if (draft.guests) {
+              askBn = 'স্যার, কোন তারিখে আসবেন?';
+              askEn = 'Which date are you planning to come, sir?';
+            } else {
+              askBn = 'স্যার, কোন তারিখে আসবেন, আর কতজন থাকবেন?';
+              askEn = 'Which dates are you planning, sir, and how many guests?';
+            }
             reply = lang === 'bn'
-              ? `জি স্যার, আমাদের রুম খালি আছে! আপনার জন্য আমাদের ${top.nameBn} খুব সুন্দর হবে, ${top.bedsBn}, প্রতি রাত মাত্র ${top.rate} টাকা।${alt ? ` আর ${alt.nameBn}ও আছে, প্রতি রাত ${alt.rate} টাকা।` : ''} স্যার, কোন তারিখে আসবেন, আর কতজন থাকবেন?`
-              : `Yes sir, we have rooms available! I think you'll really love our ${top.name}, with ${top.beds}, for up to ${top.maxGuests} guests, at just ${top.rate.toLocaleString()} taka per night.${alt ? ` We also have the ${alt.name} at ${alt.rate.toLocaleString()} taka per night.` : ''} Which dates are you planning, sir, and how many guests?`;
+              ? `জি স্যার, ${when ? when + ' ' : ''}আমাদের রুম খালি আছে! ${draft.guests ? `${toBnDigits(draft.guests)} জনের জন্য ` : 'আপনার জন্য '}আমাদের ${top.nameBn} খুব সুন্দর হবে, ${top.bedsBn}, প্রতি রাত মাত্র ${toBnDigits(top.rate)} টাকা।${alt ? ` আর ${alt.nameBn}ও আছে, প্রতি রাত ${toBnDigits(alt.rate)} টাকা।` : ''} ${askBn}`
+              : `Yes sir, we have rooms available${when ? ' ' + when : ''}! ${draft.guests ? `For ${draft.guests} guests, ` : ''}I think you'll really love our ${top.name}, with ${top.beds}, for up to ${top.maxGuests} guests, at just ${top.rate.toLocaleString()} taka per night.${alt ? ` We also have the ${alt.name} at ${alt.rate.toLocaleString()} taka per night.` : ''} ${askEn}`;
           }
           // 12. General helpful response
           else {
