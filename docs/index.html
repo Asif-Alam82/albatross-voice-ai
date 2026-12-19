@@ -1837,14 +1837,16 @@
           return a + ' ' + b;
         }
 
-        // Ignore coughs, sneezes, throat-clearing, fillers, and non-word noise — only react to real words
-        const NOISE_ONLY_RE = /^(?:u+h+|u+m+|h+m+|m+m+|e+r+|a+h+|o+h+|e+h+|sh+|t+s+|ps+|ha+|he+|ho+|ach+o+|a+ch+u+|ha+ch+|hach+i+|cough|sneeze|sniff|sigh|yawn|um+|uh+|hmm+|আ+হ+|উ+ম+|হু+ম+|ও+হ+|এ+হ+|হা+|হ্যাঁ?চি|হাঁচি|কাশি|[^\p{L}\p{M}\p{N}]+)$/iu;
+        // Ignore coughs, sneezes, throat-clearing, laughter, fillers, and STT noise tags — only react to real guest words
+        const NOISE_ONLY_RE = /^(?:u+h+|u+m+|h+m+|m+m+|e+r+|a+h+|o+h+|e+h+|sh+|t+s+|ps+|ha+|he+|ho+|haha+|hehe+|ahem|ach+o+|a+ch+u+|ha+ch+|hach+i+|cough(?:ing)?|sneez(?:e|ing)|sniff(?:ing)?|sigh(?:ing)?|yawn(?:ing)?|laugh(?:ter|ing)?|music|applause|chhee|um+|uh+|hmm+|আ+হ+|উ+ম+|হু+ম+|ও+হ+|এ+হ+|হা+|হাহা+|হ্যাঁ?চি|হাঁচি|কাশি|ছিঃ?|[\[\(](?:cough|sneeze|noise|music|laughter|sigh)[\]\)]|[^\p{L}\p{M}\p{N}]+)$/iu;
         function isNoiseOnly(text) {
           const clean = String(text || '').trim();
           if (!clean) return true;
-          const words = toAsciiDigits(clean).replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+          const stripped = clean.replace(/[\[\(][^\]\)]*[\]\)]/g, ' ').trim();
+          if (!stripped) return true;
+          const words = toAsciiDigits(stripped).replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
           if (!words.length) return true;
-          // Keep if at least one token is a real word (not a filler/cough/sneeze sound)
+          // Keep if at least one token is a real word (not a filler/cough/sneeze/laughter sound)
           const real = words.filter(w => w.length >= 2 && !NOISE_ONLY_RE.test(w));
           return real.length === 0;
         }
@@ -1944,10 +1946,13 @@
             let interim = '';
             let realDuringTts = false;
             for (let i = 0; i < e.results.length; i++) {
-              const t = e.results[i][0].transcript;
+              const res = e.results[i][0];
+              const t = res.transcript;
+              const conf = typeof res.confidence === 'number' ? res.confidence : 0;
               if (spokenDuringTts[i] === undefined) spokenDuringTts[i] = bargeInActive;
-              // Ignore coughs, sneezes, fillers, and her own voice leaking from the speaker into the mic
+              // Ignore coughs, sneezes, fillers, low-confidence distant noise, and her own voice echo
               if (isNoiseOnly(t)) continue;
+              if (e.results[i].isFinal && conf > 0 && conf < 0.42) continue;
               if (spokenDuringTts[i] && isEcho(t)) continue;
               if (spokenDuringTts[i] && bargeInActive) realDuringTts = true;
               if (e.results[i].isFinal) finals = joinSpeech(finals, t);
@@ -2341,7 +2346,7 @@
           if (liveOutCtx.state === 'suspended') await liveOutCtx.resume().catch(() => {});
 
           liveStream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1 }
           });
 
           const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?access_token=${encodeURIComponent(token)}`;
@@ -2368,20 +2373,34 @@
                 liveInCtx = new AudioCtx();
                 if (liveInCtx.state === 'suspended') await liveInCtx.resume().catch(() => {});
                 const src = liveInCtx.createMediaStreamSource(liveStream);
-                // Voice-band filter: cuts fan/wind/bump rumble (<120Hz) and sharp hiss/clicks (>3800Hz)
+                // Voice-band filter: cuts fan/wind/bump rumble (<150Hz) and sharp hiss/sneeze clicks (>3400Hz)
                 const hp = liveInCtx.createBiquadFilter();
                 hp.type = 'highpass';
-                hp.frequency.value = 120;
+                hp.frequency.value = 150;
                 const lp = liveInCtx.createBiquadFilter();
                 lp.type = 'lowpass';
-                lp.frequency.value = 3800;
+                lp.frequency.value = 3400;
+                // Adaptive soft noise gate: suppresses distant background voices/hum without clipping words
+                let noiseFloor = 0.008;
+                let gateOpenUntil = 0;
                 liveProc = liveInCtx.createScriptProcessor(4096, 1, 1);
                 liveProc.onaudioprocess = (e) => {
                   if (!liveActive || !liveWs || liveWs.readyState !== 1) return;
                   const input = e.inputBuffer.getChannelData(0);
-                  // Let Gemini Live's neural VAD decide barge-in on actual words (not raw loudness),
-                  // so a cough, sneeze, or bump never cuts her off falsely.
-                  const pcm = downsampleTo16k(input, liveInCtx.sampleRate);
+                  let sum = 0;
+                  for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+                  const rms = Math.sqrt(sum / input.length);
+                  const nowMs = Date.now();
+                  // Slowly track quiet ambient floor (never let loud speech pull the floor up)
+                  if (rms < noiseFloor * 1.8) noiseFloor = noiseFloor * 0.94 + rms * 0.06;
+                  const openThresh = Math.max(0.016, noiseFloor * 2.8);
+                  if (rms >= openThresh) gateOpenUntil = nowMs + 450; // 450ms holdover keeps soft word endings
+                  let pcm;
+                  if (nowMs <= gateOpenUntil) {
+                    pcm = downsampleTo16k(input, liveInCtx.sampleRate);
+                  } else {
+                    pcm = new Int16Array(Math.round(input.length / (liveInCtx.sampleRate / 16000)));
+                  }
                   ws.send(JSON.stringify({
                     realtimeInput: { audio: { data: int16ToBase64(pcm), mimeType: 'audio/pcm;rate=16000' } }
                   }));
