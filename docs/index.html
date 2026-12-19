@@ -996,11 +996,12 @@
           .then(r => (r.ok ? r.json() : null))
           .then(j => { azureReady = !!(j && j.ok); if (azureReady) console.log('Azure voices ready:', j.voices); })
           .catch(() => { azureReady = false; });
-        const currentRate = () => (azureReady ? 1.0 : BN_RATE);
+        const currentRate = () => (azureReady && streamLocale.startsWith('bn') ? 1.0 : BN_RATE);
 
         function ttsUrl(chunk) {
-          if (azureReady) {
-            return `${TTS_PROXY}?lang=${streamLocale.startsWith('bn') ? 'bn' : 'en'}&text=${encodeURIComponent(chunk)}`;
+          // Owner is happy with the English voice => Azure (Nabanita) is used for Bangla only
+          if (azureReady && streamLocale.startsWith('bn')) {
+            return `${TTS_PROXY}?lang=bn&text=${encodeURIComponent(chunk)}`;
           }
           return `https://translate.google.com/translate_tts?ie=UTF-8&tl=${streamLocale}&client=tw-ob&ttsspeed=1&q=${encodeURIComponent(chunk)}`;
         }
@@ -1068,7 +1069,7 @@
           try {
             await playBengaliGapless(chunks);
           } catch (e) {
-            if (azureReady && !audioPlaybackCancelled) {
+            if (azureReady && streamLocale.startsWith('bn') && !audioPlaybackCancelled) {
               azureReady = false;
               await playBengaliGapless(chunks);
             } else throw e;
