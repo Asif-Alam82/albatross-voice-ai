@@ -553,6 +553,21 @@
           <button type="button" class="lang-btn" data-lang="bn-BD">বাংলা</button>
         </div>
 
+        <div class="lang-bar" role="group" aria-label="Speech accuracy and voice settings" style="margin-top:8px;gap:6px;flex-wrap:wrap;justify-content:center;">
+          <select id="stt-model-select" class="status-pill" aria-label="Transcription and live model" style="cursor:pointer;">
+            <option value="gemini-live-1">Model: Gemini Live 1</option>
+            <option value="gemini-4-live">Model: Gemini 4 Live (Fast)</option>
+            <option value="browser">Model: Browser Fast</option>
+          </select>
+          <select id="live-voice-select" class="status-pill" aria-label="Expressive voice" style="cursor:pointer;">
+            <option value="Aoede">Voice: Aoede (Warm)</option>
+            <option value="Kore">Voice: Kore (Calm)</option>
+            <option value="Leda">Voice: Leda (Bright)</option>
+            <option value="Zephyr">Voice: Zephyr (Expressive)</option>
+          </select>
+          <button type="button" id="noise-btn" class="status-pill" title="Toggle mic noise suppression and distant-sound gate">Noise Filter: On</button>
+        </div>
+
         <div class="chips">
           <button type="button" class="chip" data-q="What rooms do you have and what are the prices?">Rooms &amp; Prices</button>
           <button type="button" class="chip" data-q="আজকে ৪ জনের জন্য ফ্যামিলি রুম খালি আছে?">ফ্যামিলি রুম? (বাংলা)</button>
@@ -567,6 +582,7 @@
           <span style="font-weight: 500; opacity: 0.78;">portal.albatrossresort.com</span>
         </div>
         <div class="chat-feed" id="chat-feed" aria-live="polite"></div>
+        <div id="timing-bar" style="font-size:11px;opacity:0.72;padding:4px 12px 2px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap;overflow-x:auto;">Timing: waiting for first turn…</div>
         <form class="composer" id="chat-form">
           <input id="chat-input" type="text" placeholder="Speak or type in English / বাংলা..." autocomplete="off" />
           <button type="submit">Send</button>
@@ -1073,6 +1089,7 @@
             player.onerror = () => reject(new Error('bn-audio-error'));
             player.playbackRate = currentRate();
             const p = player.play();
+            if (typeof perfMark === 'function') perfMark('firstAudio');
             if (p && typeof p.catch === 'function') p.catch(err => reject(err));
           });
         }
@@ -1442,6 +1459,7 @@
           const clean = text.trim();
           if (!clean || isProcessingSpeech) return;
           isProcessingSpeech = true;
+          perfStart('fallback');
           clearTimeout(listenRetryTimer);
           stopListening();
           window.speechSynthesis?.cancel();
@@ -1470,6 +1488,7 @@
               ? `পোর্টাল চেক করা হচ্ছে${draft.checkIn ? ' (' + stayLabel('bn') + ')' : ''}…`
               : `Checking portal.albatrossresort.com${draft.checkIn ? ' (' + stayLabel('en') + ')' : ''}…`;
             await fetchLivePortalRooms(draft.guests || 2, draft.checkIn, draft.checkOut);
+            perfMark('lookup');
           }
 
           const phoneMatch = clean.match(/(\+?8801\d{9}|01\d{9}|\+?\d{10,14})/);
@@ -1796,7 +1815,14 @@
           } else if (!mood && !usedRepeat) {
             reply = varyOpening(reply, lang);
           }
+          // Subtle human acknowledgment cue on non-greeting, non-sold-out, non-repeat info replies
+          if (!usedRepeat && !mood && !soldOut && ROOMS.length && !requestedSoldOut && !/^জি স্যার, রুম হবে|^Sorry|^আসসালামু|^Assalamu|^Yes sir, rooms are available/i.test(reply)) {
+            if (Math.random() < 0.45 && /^(?:জি স্যার|অবশ্যই স্যার|Of course|Yes sir)/i.test(reply)) {
+              reply = shortAck(lang) + reply.replace(/^(?:জি স্যার[,!]\s*|অবশ্যই স্যার[,!]\s*|Of course, sir[,!]\s*|Yes sir[,!]\s*)/i, '');
+            }
+          }
           reply = applyTitle(reply);
+          perfMark('replyReady');
           addMsg('assistant', reply, lang);
           if (showSuites !== null) addSuitesCard(showSuites);
           if (bookingObj) addBookingCard(bookingObj);
@@ -1805,6 +1831,7 @@
           // Barge-in: keep the mic open while she talks, so the guest can interrupt anytime
           armBargeIn(reply);
           await speak(reply, lang);
+          perfReport(audioPlaybackCancelled ? 'interrupted' : '');
           bargeInActive = false;
           isProcessingSpeech = false;
 
@@ -1819,9 +1846,49 @@
           }
         }
 
-        // ===== Patient listening: waits until the guest has fully finished speaking =====
-        const SILENCE_MS = 1400;      // guest must be silent this long before she answers
-        const MAX_TURN_MS = 25000;    // safety cap for one very long answer
+        // ===== Per-stage timing logger (console + compact live bar) =====
+        const timingBar = document.getElementById('timing-bar');
+        let turnPerf = null;
+        let bargeInCount = 0;
+        let lastAck = '';
+        const ACK_EN = ['Mm, right. ', 'Got it. ', 'Sure, let me check. ', 'Okay, sure. '];
+        const ACK_BN = ['জি, দেখছি— ', 'আচ্ছা, ঠিক আছে— ', 'হুম, বুঝলাম— '];
+        function shortAck(lang) {
+          const pool = (lang === 'bn' ? ACK_BN : ACK_EN).filter(a => a !== lastAck);
+          const chosen = pool[Math.floor(Math.random() * pool.length)];
+          lastAck = chosen;
+          return chosen;
+        }
+        function perfStart(mode) {
+          turnPerf = { mode, t0: (typeof performance !== 'undefined' ? performance.now() : Date.now()), marks: {}, reported: false };
+        }
+        function perfMark(stage) {
+          if (!turnPerf || turnPerf.marks[stage] !== undefined) return;
+          const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          turnPerf.marks[stage] = Math.round(now - turnPerf.t0);
+        }
+        function perfReport(extra = '') {
+          if (!turnPerf || turnPerf.reported) return;
+          turnPerf.reported = true;
+          const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+          const total = Math.round(now - turnPerf.t0);
+          const m = turnPerf.marks;
+          const parts = [`mode=${turnPerf.mode}`];
+          if (m.lookup !== undefined) parts.push(`lookup=${m.lookup}ms`);
+          if (m.replyReady !== undefined) parts.push(`reply=${m.replyReady}ms`);
+          if (m.tool !== undefined) parts.push(`tool=${m.tool}ms`);
+          if (m.firstAudio !== undefined) parts.push(`TTFA=${m.firstAudio}ms`);
+          parts.push(`total=${total}ms`);
+          if (bargeInCount) parts.push(`bargeIns=${bargeInCount}`);
+          if (extra) parts.push(extra);
+          const line = parts.join(' · ');
+          console.log('[VoiceAI Timing]', line);
+          if (timingBar) timingBar.textContent = `Timing: ${line}`;
+        }
+
+        // ===== Patient listening: fast end-of-turn silence threshold =====
+        const SILENCE_MS = 750;       // guest must be silent this long before she answers (lowered from 1400ms)
+        const MAX_TURN_MS = 20000;    // safety cap for one very long answer
         let pendingSpeech = '';       // text carried across Android mic restarts
         let sessionText = '';         // text heard in the current recognition session
         let silenceTimer = null;
@@ -1904,6 +1971,8 @@
           if (!bargeInActive) return;
           bargeInActive = false;
           isProcessingSpeech = false;
+          bargeInCount++;
+          perfReport('interrupted');
           stopSpeaking();           // she stops talking right away
           setState('listening', lastLang === 'bn' ? applyTitle('জি স্যার, শুনছি…') : applyTitle('Yes sir, I\'m listening…'));
         }
@@ -2053,6 +2122,9 @@
           catch { return DEFAULT_LIVE_TOKEN_URL; }
         })();
 
+        let selectedLiveModel = (() => { try { return localStorage.getItem('albatross_live_model') || 'gemini-live-1'; } catch { return 'gemini-live-1'; } })();
+        let selectedLiveVoice = (() => { try { return localStorage.getItem('albatross_live_voice') || 'Aoede'; } catch { return 'Aoede'; } })();
+        let noiseFilterEnabled = (() => { try { return localStorage.getItem('albatross_noise_filter') !== '0'; } catch { return true; } })();
         let liveReady = false;
         let liveActive = false;
         let liveWs = null;
@@ -2139,6 +2211,7 @@
           const now = liveOutCtx.currentTime;
           if (liveNextTime < now + 0.03) liveNextTime = now + 0.03;
           src.start(liveNextTime);
+          perfMark('firstAudio');
           liveNextTime += buf.duration;
           liveSources.push(src);
           liveSpeaking = true;
@@ -2202,6 +2275,7 @@
         }
 
         async function handleLiveToolCall(toolCall) {
+          perfMark('tool');
           const calls = toolCall.functionCalls || [];
           const responses = [];
           for (const fc of calls) {
@@ -2336,7 +2410,12 @@
           startBtn.textContent = 'End Voice Call';
           setState('listening', 'Connecting real-time human voice…');
 
-          const tr = await fetch(LIVE_TOKEN_URL, { method: 'POST', cache: 'no-store' });
+          const tr = await fetch(LIVE_TOKEN_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model: selectedLiveModel, voice: selectedLiveVoice }),
+            cache: 'no-store'
+          });
           if (!tr.ok) throw new Error('token-' + tr.status);
           const { token } = await tr.json();
           if (!token) throw new Error('no-token');
@@ -2346,7 +2425,12 @@
           if (liveOutCtx.state === 'suspended') await liveOutCtx.resume().catch(() => {});
 
           liveStream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false, channelCount: 1 }
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: noiseFilterEnabled,
+              autoGainControl: false,
+              channelCount: 1
+            }
           });
 
           const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?access_token=${encodeURIComponent(token)}`;
@@ -2383,31 +2467,49 @@
                 // Adaptive soft noise gate: suppresses distant background voices/hum without clipping words
                 let noiseFloor = 0.008;
                 let gateOpenUntil = 0;
+                let gateWasOpen = false;
                 liveProc = liveInCtx.createScriptProcessor(4096, 1, 1);
                 liveProc.onaudioprocess = (e) => {
                   if (!liveActive || !liveWs || liveWs.readyState !== 1) return;
                   const input = e.inputBuffer.getChannelData(0);
-                  let sum = 0;
-                  for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
-                  const rms = Math.sqrt(sum / input.length);
-                  const nowMs = Date.now();
-                  // Slowly track quiet ambient floor (never let loud speech pull the floor up)
-                  if (rms < noiseFloor * 1.8) noiseFloor = noiseFloor * 0.94 + rms * 0.06;
-                  const openThresh = Math.max(0.016, noiseFloor * 2.8);
-                  if (rms >= openThresh) gateOpenUntil = nowMs + 450; // 450ms holdover keeps soft word endings
                   let pcm;
-                  if (nowMs <= gateOpenUntil) {
+                  if (!noiseFilterEnabled) {
                     pcm = downsampleTo16k(input, liveInCtx.sampleRate);
                   } else {
-                    pcm = new Int16Array(Math.round(input.length / (liveInCtx.sampleRate / 16000)));
+                    let sum = 0;
+                    for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+                    const rms = Math.sqrt(sum / input.length);
+                    const nowMs = Date.now();
+                    // Slowly track quiet ambient floor (never let loud speech pull the floor up)
+                    if (rms < noiseFloor * 1.8) noiseFloor = noiseFloor * 0.94 + rms * 0.06;
+                    const openThresh = Math.max(0.016, noiseFloor * 2.8);
+                    if (rms >= openThresh) {
+                      if (!gateWasOpen) perfStart('live-' + selectedLiveModel);
+                      gateOpenUntil = nowMs + 320; // 320ms holdover keeps soft word endings without adding lag
+                      gateWasOpen = true;
+                    }
+                    if (nowMs <= gateOpenUntil) {
+                      pcm = downsampleTo16k(input, liveInCtx.sampleRate);
+                    } else {
+                      if (gateWasOpen) {
+                        gateWasOpen = false;
+                        // Tell Gemini Live the guest finished speaking right away (faster reply!)
+                        ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
+                      }
+                      pcm = new Int16Array(Math.round(input.length / (liveInCtx.sampleRate / 16000)));
+                    }
                   }
                   ws.send(JSON.stringify({
                     realtimeInput: { audio: { data: int16ToBase64(pcm), mimeType: 'audio/pcm;rate=16000' } }
                   }));
                 };
-                src.connect(hp);
-                hp.connect(lp);
-                lp.connect(liveProc);
+                if (noiseFilterEnabled) {
+                  src.connect(hp);
+                  hp.connect(lp);
+                  lp.connect(liveProc);
+                } else {
+                  src.connect(liveProc);
+                }
                 liveProc.connect(liveInCtx.destination);
               } catch (err) {
                 console.warn('Mic stream failed:', err);
@@ -2431,6 +2533,8 @@
             if (!sc) return;
 
             if (sc.interrupted) {
+              bargeInCount++;
+              perfReport('interrupted');
               stopAllLiveAudio();
               flushLiveTranscripts();
               setState('listening', lastLang === 'bn' ? applyTitle('জি স্যার, শুনছি…') : applyTitle('Yes sir, I\'m listening…'));
@@ -2454,6 +2558,7 @@
             }
 
             if (sc.turnComplete) {
+              perfReport();
               flushLiveTranscripts();
               if (!liveSources.length && liveActive) {
                 liveSpeaking = false;
@@ -2482,7 +2587,7 @@
         }
 
         async function startCall() {
-          if (liveReady) {
+          if (liveReady && selectedLiveModel !== 'browser') {
             try {
               await startGeminiLiveCall();
               return;
@@ -2549,6 +2654,7 @@
           callActive = false;
           isProcessingSpeech = false;
           bargeInActive = false;
+          bargeInCount = 0;
           draft = {};
           chatHistory = [];
           lastLang = 'bn';
@@ -2588,6 +2694,35 @@
             startListening();
           }
         });
+
+        const sttModelSel = document.getElementById('stt-model-select');
+        if (sttModelSel) {
+          sttModelSel.value = selectedLiveModel;
+          sttModelSel.addEventListener('change', () => {
+            selectedLiveModel = sttModelSel.value;
+            try { localStorage.setItem('albatross_live_model', selectedLiveModel); } catch {}
+            liveStatus.textContent = `Model set to ${sttModelSel.options[sttModelSel.selectedIndex].text} (takes effect on next call)`;
+          });
+        }
+        const liveVoiceSel = document.getElementById('live-voice-select');
+        if (liveVoiceSel) {
+          liveVoiceSel.value = selectedLiveVoice;
+          liveVoiceSel.addEventListener('change', () => {
+            selectedLiveVoice = liveVoiceSel.value;
+            try { localStorage.setItem('albatross_live_voice', selectedLiveVoice); } catch {}
+            liveStatus.textContent = `Voice set to ${liveVoiceSel.options[liveVoiceSel.selectedIndex].text} (takes effect on next call)`;
+          });
+        }
+        const noiseBtn = document.getElementById('noise-btn');
+        const showNoiseMode = () => { if (noiseBtn) noiseBtn.textContent = noiseFilterEnabled ? 'Noise Filter: On' : 'Noise Filter: Off'; };
+        showNoiseMode();
+        if (noiseBtn) {
+          noiseBtn.addEventListener('click', () => {
+            noiseFilterEnabled = !noiseFilterEnabled;
+            try { localStorage.setItem('albatross_noise_filter', noiseFilterEnabled ? '1' : '0'); } catch {}
+            showNoiseMode();
+          });
+        }
 
         const voiceBtn = document.getElementById('voice-btn');
         const showVoiceMode = () => { voiceBtn.textContent = oneVoice ? 'Voice: 1 (same)' : 'Voice: 2'; };

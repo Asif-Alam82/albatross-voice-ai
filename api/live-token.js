@@ -14,6 +14,8 @@ const ALLOWED_ORIGINS = [
 
 const MODEL = process.env.GEMINI_LIVE_MODEL || 'gemini-live-1';
 const VOICE = process.env.GEMINI_LIVE_VOICE || 'Aoede';
+const ALLOWED_MODELS = ['gemini-live-1', 'gemini-4-live'];
+const ALLOWED_VOICES = ['Aoede', 'Kore', 'Leda', 'Zephyr'];
 
 const SYSTEM_INSTRUCTION = `You are the warm, friendly, deeply human female voice concierge for Hotel Albatross Resort, Cox's Bazar, Bangladesh.
 
@@ -136,7 +138,13 @@ export default async function handler(req, res) {
   const q = req.query || {};
 
   if (q.health) {
-    return res.status(200).json({ ok: !!key, model: MODEL, voice: VOICE });
+    return res.status(200).json({
+      ok: !!key,
+      model: MODEL,
+      voice: VOICE,
+      allowedModels: ALLOWED_MODELS,
+      allowedVoices: ALLOWED_VOICES
+    });
   }
   if (!key) {
     return res.status(500).json({ error: 'GEMINI_API_KEY not configured' });
@@ -148,6 +156,12 @@ export default async function handler(req, res) {
   if ((origin && !allowed(origin)) || (referer && !allowed(referer))) {
     return res.status(403).json({ error: 'forbidden' });
   }
+
+  const reqBody = typeof req.body === 'object' && req.body ? req.body : {};
+  const reqModel = String(q.model || reqBody.model || '');
+  const reqVoice = String(q.voice || reqBody.voice || '');
+  const selectedModel = ALLOWED_MODELS.includes(reqModel) ? reqModel : MODEL;
+  const selectedVoice = ALLOWED_VOICES.includes(reqVoice) ? reqVoice : VOICE;
 
   const now = Date.now();
   const expireTime = new Date(now + 30 * 60 * 1000).toISOString();
@@ -161,12 +175,12 @@ export default async function handler(req, res) {
     expireTime,
     newSessionExpireTime,
     bidiGenerateContentSetup: {
-      model: `models/${MODEL}`,
+      model: `models/${selectedModel}`,
       generationConfig: {
         responseModalities: ['AUDIO'],
         speechConfig: {
           voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: VOICE }
+            prebuiltVoiceConfig: { voiceName: selectedVoice }
           }
         }
       },
@@ -177,8 +191,8 @@ export default async function handler(req, res) {
           disabled: false,
           startOfSpeechSensitivity: 'START_SENSITIVITY_LOW',
           endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
-          prefixPaddingMs: 200,
-          silenceDurationMs: 700
+          prefixPaddingMs: 180,
+          silenceDurationMs: 450
         }
       },
       systemInstruction: {
@@ -204,7 +218,7 @@ export default async function handler(req, res) {
       return res.status(502).json({ error: 'no token returned' });
     }
     res.setHeader('Cache-Control', 'no-store');
-    return res.status(200).json({ token, model: MODEL, voice: VOICE, expireTime });
+    return res.status(200).json({ token, model: selectedModel, voice: selectedVoice, expireTime });
   } catch (err) {
     return res.status(502).json({ error: 'token failed', detail: String(err.message || err).slice(0, 200) });
   }
