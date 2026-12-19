@@ -868,7 +868,10 @@
           return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         }
 
+        let chatHistory = [];
         function addMsg(role, text, lang) {
+          chatHistory.push({ role, text, lang, ts: Date.now() });
+          if (chatHistory.length > 40) chatHistory.shift();
           const el = document.createElement('div');
           el.className = `msg ${role}`;
           el.innerHTML = `<div class="msg-tag"><span>${role === 'assistant' ? 'Albatross Concierge' : 'You'}</span><span>${lang === 'bn' ? 'বাংলা' : 'EN'}</span></div><div>${esc(text)}</div>`;
@@ -1515,11 +1518,37 @@
               ? 'আমি সত্যিই খুব দুঃখিত স্যার, আপনার এমন অভিজ্ঞতা হয়েছে শুনে আমার খুব খারাপ লাগছে। আপনার কথাটা আমাদের কাছে অনেক গুরুত্বপূর্ণ। দয়া করে এখনই আমাদের ম্যানেজারকে +8801715900807 নম্বরে কল বা হোয়াটসঅ্যাপ করুন, উনি নিজে বিষয়টা দেখবেন স্যার।'
               : "I'm truly sorry, sir. I feel really bad that you had this experience, and your feedback matters a lot to us. Please call or WhatsApp our manager right now at +8801715900807, and he will personally take care of it, sir.";
           } else if (mood === 'price' && !stay && !guestsAsked && (!matched.length || matched.length >= ROOMS.length)) {
-            const cheap = [...(ROOMS.length ? ROOMS : STATIC_ROOMS)].sort((a, b) => a.rate - b.rate).slice(0, 2);
+            const pool = [...(ROOMS.length ? ROOMS : STATIC_ROOMS)];
+            if (draft.guests) {
+              const fit = pool.filter(r => r.maxGuests >= draft.guests);
+              if (fit.length) pool.splice(0, pool.length, ...fit);
+            }
+            const cheap = pool.sort((a, b) => a.rate - b.rate || a.maxGuests - b.maxGuests).slice(0, 2);
             showSuites = cheap;
+            draft.room = cheap[0];
+            const when = draft.checkIn ? stayLabel(lang) : '';
             reply = lang === 'bn'
-              ? `জি স্যার, আমি পুরোপুরি বুঝতে পারছি। আমাদের সবচেয়ে কম খরচের রুম ${cheap[0].nameBn}, প্রতি রাত মাত্র ${toBnDigits(cheap[0].rate)} টাকা${cheap[1] ? `, আর ${cheap[1].nameBn} ${toBnDigits(cheap[1].rate)} টাকা` : ''}। সব রুমই এসি স্যার। আর বিশেষ ছাড়ের জন্য রিসেপশনে কথা বললে ওনারা অবশ্যই চেষ্টা করবেন। স্যার, কোন তারিখে আসবেন?`
-              : `I completely understand, sir. Our most affordable room is the ${cheap[0].name} at just ${cheap[0].rate.toLocaleString()} taka per night${cheap[1] ? `, and the ${cheap[1].name} at ${cheap[1].rate.toLocaleString()} taka` : ''}. All rooms are AC, sir. For any special discount, our reception will surely try their best for you. Which date are you planning, sir?`;
+              ? `জি স্যার, আমি পুরোপুরি বুঝতে পারছি। ${when ? when + ' ' : ''}আমাদের সবচেয়ে কম খরচের রুম ${cheap[0].nameBn}, প্রতি রাত মাত্র ${toBnDigits(cheap[0].rate)} টাকা${cheap[1] ? `, আর ${cheap[1].nameBn} ${toBnDigits(cheap[1].rate)} টাকা` : ''}। সব রুমই এসি স্যার। আর বিশেষ ছাড়ের জন্য রিসেপশনে কথা বললে ওনারা অবশ্যই চেষ্টা করবেন। ${draft.checkIn ? 'স্যার, কতজন থাকবেন আর কয় রাত?' : 'স্যার, কোন তারিখে আসবেন?'}`
+              : `I completely understand, sir. ${when ? 'For ' + when.replace(/^(?:on|from)\s+/i, '') + ', our' : 'Our'} most affordable room is the ${cheap[0].name} at just ${cheap[0].rate.toLocaleString()} taka per night${cheap[1] ? `, and the ${cheap[1].name} at ${cheap[1].rate.toLocaleString()} taka` : ''}. All rooms are AC, sir. For any special discount, our reception will surely try their best for you. ${draft.checkIn ? 'How many guests, sir, and for how many nights?' : 'Which date are you planning, sir?'}`;
+          }
+          // 0b. Follow-up: "How much is it?" / "How much will the total be?" / "মোট কত পড়বে?"
+          else if (/how much(?: is it| will| for| does)?|\btotal\b|total cost|মোট\s*কত|কত\s*পড়বে|দাম\s*কত\s*পড়বে|ভাড়া\s*কত\s*পড়বে/i.test(lower) && !stay && !guestsAsked) {
+            const chosen = draft.room || (matched.length ? matched[0] : ROOMS[0]);
+            if (chosen) {
+              const nights = draft.checkIn && draft.checkOut ? Math.max(1, Math.round((draft.checkOut - draft.checkIn) / 86400000)) : 1;
+              const total = chosen.rate * nights;
+              showSuites = [chosen];
+              draft.room = chosen;
+              if (draft.checkIn && nights > 1) {
+                reply = lang === 'bn'
+                  ? `জি স্যার, ${chosen.nameBn}-এর ভাড়া প্রতি রাত ${toBnDigits(chosen.rate)} টাকা। ${stayLabel('bn')} মোট ${toBnDigits(nights)} রাতের হিসাব করলে হবে ${toBnDigits(total)} টাকা। বুক করে দেব স্যার?`
+                  : `Of course, sir! The ${chosen.name} is ${chosen.rate.toLocaleString()} taka per night. For ${nights} nights (${stayLabel('en')}), the total estimate is ${total.toLocaleString()} taka. Shall I book it for you, sir?`;
+              } else {
+                reply = lang === 'bn'
+                  ? `জি স্যার, ${chosen.nameBn}-এর ভাড়া প্রতি রাত মাত্র ${toBnDigits(chosen.rate)} টাকা${draft.checkIn ? ` (${stayLabel('bn')})` : ''}। কত রাত থাকবেন আর কতজন আসবেন বললে আমি মোট হিসাবটা বলে দিচ্ছি স্যার!`
+                  : `The ${chosen.name} is ${chosen.rate.toLocaleString()} taka per night${draft.checkIn ? ` (${stayLabel('en')})` : ''}, sir. Tell me how many nights and guests, and I'll calculate the total right away!`;
+              }
+            }
           }
           else
 
@@ -1545,8 +1574,8 @@
               ? 'জি স্যার! আপনি কোন তারিখে আসবেন বা কী জানতে চান, বলুন—আমি আছি আপনার সাথে!'
               : "Of course, sir! Just let me know your dates or anything else you'd like to ask—I'm right here!";
           }
-          // 2. About Albatross Resort
-          else if (/about|tell me more|what is albatross|resort info|হোটেল সম্পর্কে|রিসোর্ট সম্পর্কে|বিস্তারিত|হোটেল কেমন|কক্সবাজারে হোটেল/i.test(lower)) {
+          // 2. About Albatross Resort (do NOT hijack "what about breakfast / wifi / parking / beach")
+          else if (!/\bwhat about\b|\bhow about\b/i.test(lower) && /about|tell me more|what is albatross|resort info|হোটেল সম্পর্কে|রিসোর্ট সম্পর্কে|বিস্তারিত|হোটেল কেমন|কক্সবাজারে হোটেল/i.test(lower)) {
             reply = lang === 'bn'
               ? `জি স্যার, বলছি! আমাদের অ্যালবাট্রস রিসোর্ট কক্সবাজারের কলাতলী রোডে, সুগন্ধা পয়েন্টের একদম কাছে। সমুদ্র সৈকত মাত্র ১০ মিনিটের হাঁটা পথ স্যার! আমাদের ৬০টি সুন্দর আধুনিক রুম আছে, নিচে ঝাউবন রেস্টুরেন্ট, ২৪ ঘণ্টা রিসেপশন, ফ্রি ওয়াইফাই আর ফ্রি পার্কিং। আপনি এলে সত্যিই খুব ভালো লাগবে স্যার!`
               : `Oh, I'd love to tell you, sir! Albatross Resort is on Kalatali Road, right near Sugandha Point in Cox's Bazar, just a 10-minute walk from the sea beach. We have 60 lovely rooms, our Jhawban Restaurant with room service, 24/7 reception, free Wi-Fi, and free parking. We would be truly happy to welcome you, sir!`;
@@ -1714,7 +1743,7 @@
               reply = lang === 'bn'
                 ? `স্যার, ${when} লাইভ রুম অ্যাভেইলেবিলিটি এই মুহূর্তে যাচাই করা যায়নি। দয়া করে আমাদের রিসেপশনে +8801715900807 নম্বরে হোয়াটসঅ্যাপ বা কল করে নিশ্চিত হোন। তবে আমাদের স্ট্যান্ডার্ড রেট অনুযায়ী ${top.nameBn} প্রতি রাত ${toBnDigits(top.rate)} টাকা।`
                 : `Sir, I couldn't verify live room availability ${when}. Please confirm with our reception on WhatsApp or call +8801715900807. For reference, our standard rate for the ${top.name} is ${top.rate.toLocaleString()} taka per night.`;
-            } else if (draft.checkIn && !draft.acPref && !answeringAc) {
+            } else if (draft.checkIn && !draft.acPref && !answeringAc && !requestedSoldOut) {
               // First ask what type of room: AC or Non-AC
               draft.askedAc = true;
               reply = lang === 'bn'
@@ -1757,7 +1786,7 @@
           // Name given during booking? Female names => Ma'am
           if (!detectGenderCue(clean) && genderFromName(draft.name || (bookingObj && bookingObj.name))) setGuestTitle('mam');
           const moodLine = MOOD_LINES[mood];
-          if (moodLine && !(soldOut || !ROOMS.length) && !(mood === 'price' && showSuites && !stay && !guestsAsked && !matched.length)) {
+          if (moodLine && !(soldOut || !ROOMS.length) && !(mood === 'price' && showSuites && !stay && !guestsAsked && (!matched.length || matched.length >= ROOMS.length))) {
             if (usedRepeat) {
               reply = pick(moodLine[lang === 'bn' ? 'bn' : 'en']) + (lang === 'bn' ? ' স্যার, কোন তারিখে আসবেন আর কতজন থাকবেন বলবেন?' : ' Which dates are you planning, sir, and how many guests?');
             } else {
@@ -2502,6 +2531,7 @@
           isProcessingSpeech = false;
           bargeInActive = false;
           draft = {};
+          chatHistory = [];
           lastLang = 'bn';
           currentEmotion = 'warm';
           startBtn.classList.remove('active');
