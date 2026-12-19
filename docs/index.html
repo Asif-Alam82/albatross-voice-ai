@@ -1654,11 +1654,11 @@
               ? `${acBn}${acBn ? '' : `জি স্যার, ${when ? when + ' ' : ''}আমাদের রুম খালি আছে! `}${draft.guests ? `${toBnDigits(draft.guests)} জনের জন্য ` : 'আপনার জন্য '}আমাদের ${top.nameBn} খুব সুন্দর হবে${descOf(top, 'bn') ? ', ' + descOf(top, 'bn') : ''}, ${top.bedsBn}, প্রতি রাত মাত্র ${toBnDigits(top.rate)} টাকা।${alt ? ` আর ${alt.nameBn}ও আছে, প্রতি রাত ${toBnDigits(alt.rate)} টাকা।` : ''} ${askBn}`
               : `${acEn}${acEn ? '' : `Yes sir, we have rooms available${when ? ' ' + when : ''}! `}${draft.guests ? `For ${draft.guests} guests, ` : ''}I think you'll really love our ${top.name}${descOf(top, 'en') ? ', ' + descOf(top, 'en') : ''}, ${/bed/i.test(top.beds) ? `with ${top.beds}, ` : ''}${/guests/i.test(descOf(top, 'en') || '') ? '' : `for up to ${top.maxGuests} guests, `}at just ${top.rate.toLocaleString()} taka per night.${alt ? ` We also have the ${alt.name} at ${alt.rate.toLocaleString()} taka per night.` : ''} ${askEn}`;
           }
-          // 12. General helpful response
+          // 12. Didn't catch / unclear question — politely ask guest to repeat
           else {
             reply = lang === 'bn'
-              ? 'জি স্যার, আমি আছি আপনার সাথে! আমি রুম খালি আছে কিনা, ভাড়া, খাবার, লোকেশন, আর বুকিং, সবকিছুতে সাহায্য করতে পারি। স্যার, কোন তারিখে আসতে চান, আর কতজন থাকবেন?'
-              : "I'm right here for you, sir! I can check room availability, prices, food, location, and take your booking. Which dates are you planning, sir, and how many guests?";
+              ? 'স্যার, আবার একটু বলবেন কী জানতে চাচ্ছেন?'
+              : 'Sir, can you please repeat?';
           }
 
           // Name given during booking? Female names => Ma'am
