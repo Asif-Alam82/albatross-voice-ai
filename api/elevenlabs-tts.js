@@ -14,9 +14,9 @@ const ALLOWED_ORIGINS = [
 
 // Default expressive female voice (override via ELEVENLABS_VOICE_ID env var on Vercel)
 const DEFAULT_VOICE_ID = process.env.ELEVENLABS_VOICE_ID || 'EXAVITQu4vr4xnSDxMaL'; // Sarah (warm, expressive female)
-// eleven_v3 supports 70+ languages including Bengali with rich emotions
-const DEFAULT_MODEL_ID = process.env.ELEVENLABS_MODEL_ID || 'eleven_v3';
-const ALLOWED_MODELS = ['eleven_v3', 'eleven_flash_v2_5', 'eleven_multilingual_v2'];
+// eleven_flash_v2_5 gives lowest latency (~75–300ms) while supporting Bengali + English
+const DEFAULT_MODEL_ID = process.env.ELEVENLABS_MODEL_ID || 'eleven_flash_v2_5';
+const ALLOWED_MODELS = ['eleven_flash_v2_5', 'eleven_v3', 'eleven_multilingual_v2'];
 const MAX_CHARS = 800;
 
 // Emotion-aware ElevenLabs voice settings

@@ -1939,21 +1939,34 @@
         }
 
         // ===== Patient listening: fast end-of-turn silence threshold =====
-        const SILENCE_MS = 750;       // guest must be silent this long before she answers (lowered from 1400ms)
+        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+        const SILENCE_MS = isMobile ? 600 : 750; // faster turn-taking on mobile
         const MAX_TURN_MS = 20000;    // safety cap for one very long answer
         let pendingSpeech = '';       // text carried across Android mic restarts
         let sessionText = '';         // text heard in the current recognition session
         let silenceTimer = null;
         let turnStartedAt = 0;
 
+        function dedupeRepeatWords(text) {
+          const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+          const out = [];
+          for (const w of words) {
+            const prev = out[out.length - 1];
+            // Android Chrome often repeats the same word across interim/final chunks
+            if (prev && prev.toLowerCase() === w.toLowerCase()) continue;
+            out.push(w);
+          }
+          return out.join(' ');
+        }
+
         function joinSpeech(a, b) {
           a = (a || '').trim();
           b = (b || '').trim();
-          if (!a) return b;
-          if (!b) return a;
-          if (b.startsWith(a)) return b;   // Android sometimes repeats cumulative text
-          if (a.endsWith(b)) return a;
-          return a + ' ' + b;
+          if (!a) return dedupeRepeatWords(b);
+          if (!b) return dedupeRepeatWords(a);
+          if (b.startsWith(a)) return dedupeRepeatWords(b);   // Android sometimes repeats cumulative text
+          if (a.endsWith(b)) return dedupeRepeatWords(a);
+          return dedupeRepeatWords(a + ' ' + b);
         }
 
         // Ignore coughs, sneezes, throat-clearing, laughter, fillers, and STT noise tags — only react to real guest words
@@ -2015,6 +2028,8 @@
         function armBargeIn(replyText) {
           echoRef = replyText || '';
           if (!bargeInEnabled || !callActive || !SpeechRecognition) return;
+          // On mobile fallback, keeping the mic open during TTS causes Android Chrome echo, audio ducking, and stalled listening
+          if (isMobile && !dgActive) return;
           bargeInActive = true;
           if (!recognizing) startListening();
         }
@@ -2235,7 +2250,7 @@
 
           const rec = new SpeechRecognition();
           recognition = rec;
-          rec.continuous = true;
+          rec.continuous = !isMobile; // Android Chrome repeats words and stalls when continuous=true
           rec.interimResults = true;
           rec.maxAlternatives = 1;
           // In Auto mode, bn-BD on Android Chrome recognizes BOTH Bengali AND English words cleanly!
@@ -2269,7 +2284,7 @@
               if (spokenDuringTts[i] && isEcho(t)) continue;
               if (spokenDuringTts[i] && bargeInActive) realDuringTts = true;
               if (e.results[i].isFinal) finals = joinSpeech(finals, t);
-              else interim += t;
+              else interim = dedupeRepeatWords(t);
             }
             const newText = joinSpeech(finals, interim);
             if (!newText) return; // only echo so far
@@ -2298,19 +2313,19 @@
             if (recognition !== rec) return;
             recognizing = false;
             recognition = null;
-            // Android stops the mic on short pauses — keep what was heard and reopen instantly
+            // Android stops the mic on short pauses — keep what was heard and reopen fast
             if (sessionText) {
               pendingSpeech = joinSpeech(pendingSpeech, sessionText);
               sessionText = '';
             }
-            // If Android closed the mic after the guest finished speaking, make sure we still answer
+            // If Android closed the mic after the guest finished speaking, answer right away
             if (pendingSpeech && !silenceTimer && callActive) {
-              silenceTimer = setTimeout(finalizeTurn, 350);
+              silenceTimer = setTimeout(finalizeTurn, isMobile ? 180 : 350);
             }
             if (callActive && (!isProcessingSpeech || bargeInActive)) {
               listenRetryTimer = setTimeout(() => {
                 if (callActive && (!isProcessingSpeech || bargeInActive)) startListening();
-              }, pendingSpeech ? 80 : 250);
+              }, pendingSpeech ? 60 : (isMobile ? 120 : 250));
             }
           };
 
