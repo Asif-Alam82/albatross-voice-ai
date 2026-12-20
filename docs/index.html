@@ -2091,7 +2091,13 @@
           dgActive = true;
           recognizing = true;
           const dgLang = preferredLang === 'en-US' ? 'en' : preferredLang === 'bn-BD' ? 'bn' : 'multi';
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
           try {
+            // Create & resume AudioContext BEFORE any await so Android Chrome doesn't keep it suspended
+            dgCtx = new AudioCtx();
+            if (dgCtx.state === 'suspended') {
+              dgCtx.resume().catch(() => {});
+            }
             const tr = await fetch(DEEPGRAM_TOKEN_URL, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -2102,12 +2108,11 @@
             const { token, model, language } = await tr.json();
             if (!token || !dgActive || !callActive) throw new Error('dg-no-token');
 
-            const AudioCtx = window.AudioContext || window.webkitAudioContext;
             dgStream = await navigator.mediaDevices.getUserMedia({
               audio: {
                 echoCancellation: true,
                 noiseSuppression: noiseFilterEnabled,
-                autoGainControl: false,
+                autoGainControl: true,
                 channelCount: 1
               }
             });
@@ -2118,8 +2123,8 @@
               model: model || 'nova-3',
               language: language || dgLang,
               interim_results: 'true',
-              endpointing: '400',
-              utterance_end_ms: '900',
+              endpointing: '450',
+              utterance_end_ms: '1000',
               smart_format: 'true',
               vad_events: 'true'
             });
@@ -2129,19 +2134,20 @@
             ws.onopen = async () => {
               if (!dgActive || dgWs !== ws) return;
               if (!pendingSpeech && !bargeInActive) {
-                setState('listening', 'Listening (Deepgram)… speak anytime');
+                setState('listening', `Listening (Deepgram · ${dgLang})… speak now`);
               }
               try {
-                dgCtx = new AudioCtx();
-                if (dgCtx.state === 'suspended') await dgCtx.resume().catch(() => {});
+                if (dgCtx && dgCtx.state === 'suspended') await dgCtx.resume().catch(() => {});
                 const src = dgCtx.createMediaStreamSource(dgStream);
                 const hp = dgCtx.createBiquadFilter();
                 hp.type = 'highpass';
-                hp.frequency.value = 150;
+                hp.frequency.value = 120;
                 const lp = dgCtx.createBiquadFilter();
                 lp.type = 'lowpass';
-                lp.frequency.value = 3400;
-                let noiseFloor = 0.008;
+                lp.frequency.value = 3800;
+                const silentGain = dgCtx.createGain();
+                silentGain.gain.value = 0;
+                let noiseFloor = 0.003;
                 let gateOpenUntil = 0;
                 dgProc = dgCtx.createScriptProcessor(4096, 1, 1);
                 dgProc.onaudioprocess = (e) => {
@@ -2155,9 +2161,10 @@
                     for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
                     const rms = Math.sqrt(sum / input.length);
                     const nowMs = Date.now();
-                    if (rms < noiseFloor * 1.8) noiseFloor = noiseFloor * 0.94 + rms * 0.06;
-                    const openThresh = Math.max(0.016, noiseFloor * 2.8);
-                    if (rms >= openThresh) gateOpenUntil = nowMs + 320;
+                    if (rms < noiseFloor * 1.8) noiseFloor = noiseFloor * 0.95 + rms * 0.05;
+                    // Gentle gate threshold so normal mobile speech is never muted into silence
+                    const openThresh = Math.max(0.004, noiseFloor * 2.0);
+                    if (rms >= openThresh) gateOpenUntil = nowMs + 450;
                     if (nowMs <= gateOpenUntil) pcm = downsampleTo16k(input, dgCtx.sampleRate);
                     else pcm = new Int16Array(Math.round(input.length / (dgCtx.sampleRate / 16000)));
                   }
@@ -2170,7 +2177,8 @@
                 } else {
                   src.connect(dgProc);
                 }
-                dgProc.connect(dgCtx.destination);
+                dgProc.connect(silentGain);
+                silentGain.connect(dgCtx.destination);
               } catch (err) {
                 console.warn('Deepgram mic error:', err);
               }
