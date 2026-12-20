@@ -555,8 +555,8 @@
 
         <div class="lang-bar" role="group" aria-label="Speech accuracy and voice settings" style="margin-top:8px;gap:6px;flex-wrap:wrap;justify-content:center;">
           <select id="stt-model-select" class="status-pill" aria-label="Transcription and live model" style="cursor:pointer;">
-            <option value="deepgram-elevenlabs">Model: Deepgram + ElevenLabs</option>
-            <option value="gemini-live-1">Model: Gemini Live 1</option>
+            <option value="gemini-live-1">Model: Gemini Live 1 (Best)</option>
+            <option value="deepgram-elevenlabs">Model: Deepgram + Nabanita/ElevenLabs</option>
             <option value="gemini-4-live">Model: Gemini 4 Live (Fast)</option>
             <option value="browser">Model: Browser Fast</option>
           </select>
@@ -2392,7 +2392,7 @@
           catch { return DEFAULT_LIVE_TOKEN_URL; }
         })();
 
-        let selectedLiveModel = (() => { try { return localStorage.getItem('albatross_live_model') || 'deepgram-elevenlabs'; } catch { return 'deepgram-elevenlabs'; } })();
+        let selectedLiveModel = (() => { try { return localStorage.getItem('albatross_live_model') || 'gemini-live-1'; } catch { return 'gemini-live-1'; } })();
         let selectedLiveVoice = (() => { try { return localStorage.getItem('albatross_live_voice') || 'Aoede'; } catch { return 'Aoede'; } })();
         let noiseFilterEnabled = (() => { try { return localStorage.getItem('albatross_noise_filter') !== '0'; } catch { return true; } })();
         let liveReady = false;
@@ -2706,7 +2706,7 @@
             }
           });
 
-          const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?access_token=${encodeURIComponent(token)}`;
+          const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(token)}`;
           const ws = new WebSocket(wsUrl);
           liveWs = ws;
 
