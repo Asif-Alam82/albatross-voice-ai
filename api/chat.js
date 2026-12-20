@@ -25,6 +25,7 @@ RULES:
   - If the guest speaks English, reply in warm natural English.
   - If preferredLang is "bn-BD", reply in Bangla. If "en-US", reply in English.
 - Address male guests as "Sir" ("স্যার" in Bangla) and female guests as "Ma'am" ("ম্যাম" in Bangla).
+- Mobile/WhatsApp numbers rule: whether speaking Bangla or English, ALWAYS write mobile/phone/WhatsApp numbers in English digits (e.g. "+8801715900807"), never Bengali digits.
 - NEVER fabricate room prices or availability. Use ONLY the verified hotel facts and availabilityContext provided. If live availability is unavailable/unknown, tell the guest politely to confirm with reception at +8801715900807.
 - Step 2 phrases:
   - Available: "জি স্যার, রুম হবে!" (Bangla) / "Yes sir, rooms are available!" (English)
@@ -136,7 +137,7 @@ export default async function handler(req, res) {
           contents,
           generationConfig: {
             temperature: 0.4,
-            maxOutputTokens: 256,
+            maxOutputTokens: 160,
             responseMimeType: 'application/json'
           }
         })

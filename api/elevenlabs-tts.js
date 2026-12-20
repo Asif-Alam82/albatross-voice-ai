@@ -95,8 +95,21 @@ export default async function handler(req, res) {
   const fromAllowedSite = ALLOWED_ORIGINS.some(o => referer.startsWith(o)) || /^http:\/\/localhost/.test(referer) || !referer;
   if (!fromAllowedSite) return res.status(403).json({ error: 'forbidden' });
 
-  const rawText = String(q.text || '').trim().slice(0, MAX_CHARS);
-  if (!rawText) return res.status(400).json({ error: 'text required' });
+  const rawInputText = String(q.text || '').trim().slice(0, MAX_CHARS);
+  if (!rawInputText) return res.status(400).json({ error: 'text required' });
+  const EN_DIGITS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+  const toAsciiDigits = (s) => String(s).replace(/[\u09E6-\u09EF]/g, (d) => String(d.charCodeAt(0) - 0x09E6));
+  const rawText = toAsciiDigits(rawInputText).replace(/\+?[\d][\d\s\-()]{8,16}\d/g, (match) => {
+    const clean = match.replace(/[^\d+]/g, '');
+    const digitCount = clean.replace(/\+/g, '').length;
+    if (digitCount < 8 || digitCount > 15) return match;
+    const words = [];
+    for (const ch of clean) {
+      if (ch === '+') words.push('plus');
+      else if (ch >= '0' && ch <= '9') words.push(EN_DIGITS[ch.charCodeAt(0) - 48]);
+    }
+    return words.join(' ');
+  });
 
   const hasBengali = /[\u0980-\u09FF]/.test(rawText);
   const langCode = q.lang === 'bn' || hasBengali ? 'bn' : 'en';

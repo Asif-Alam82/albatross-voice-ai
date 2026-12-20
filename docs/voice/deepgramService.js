@@ -147,7 +147,7 @@ export class DeepgramService {
       model: tokenData.model || this.model,
       language: tokenData.language || this.language,
       interim_results: 'true',
-      endpointing: '450',
+      endpointing: '250',
       utterance_end_ms: '1000',
       smart_format: 'true',
       vad_events: 'true'
@@ -315,7 +315,7 @@ export class DeepgramService {
       if (this.silenceFallbackTimer) clearTimeout(this.silenceFallbackTimer);
       this.silenceFallbackTimer = setTimeout(() => {
         this.flushUtterance('silence_timeout');
-      }, 1600);
+      }, 850);
     }
   }
 

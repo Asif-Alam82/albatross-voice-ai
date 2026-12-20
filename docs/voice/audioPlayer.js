@@ -105,16 +105,9 @@ export class AudioPlaybackManager {
    * @param {AbortSignal} signal
    */
   async _playHtmlAudio(url, signal) {
-    const res = await fetch(url, { signal, cache: 'no-store' });
-    if (!res.ok) {
-      throw new Error(`TTS HTTP ${res.status}`);
-    }
-    const blob = await res.blob();
     if (signal.aborted) return;
-
-    const objectUrl = URL.createObjectURL(blob);
-    this.activeUrlToRevoke = objectUrl;
-    const audio = new Audio(objectUrl);
+    // Stream directly so playback starts on the first arriving MP3 bytes and benefits from CDN cache
+    const audio = new Audio(url);
     audio.preload = 'auto';
     this.activeAudio = audio;
 
@@ -126,7 +119,7 @@ export class AudioPlaybackManager {
       };
       const onAbort = () => {
         cleanup();
-        try { audio.pause(); audio.currentTime = 0; } catch {}
+        try { audio.pause(); audio.currentTime = 0; audio.src = ''; } catch {}
         resolve(undefined);
       };
       if (signal.aborted) return onAbort();

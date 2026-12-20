@@ -1169,10 +1169,25 @@
 
         // Reliable Android Chrome TTS: uses real Bangladeshi Bengali MP3 female voice so it works even without Android Bengali TTS packs
         // Bangla voices read "স্যার" like "shar" — write the English word so she clearly says "Sir" / "Ma'am"
+        const EN_PHONE_DIGITS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+        function phoneNumbersToEnglishWords(text) {
+          return toAsciiDigits(String(text || '')).replace(/\+?\d[\d\s\-()]{8,16}\d/g, (match) => {
+            const clean = match.replace(/[^\d+]/g, '');
+            const digitCount = clean.replace(/\+/g, '').length;
+            if (digitCount < 8 || digitCount > 15) return match;
+            const words = [];
+            for (const ch of clean) {
+              if (ch === '+') words.push('plus');
+              else if (ch >= '0' && ch <= '9') words.push(EN_PHONE_DIGITS[ch.charCodeAt(0) - 48]);
+            }
+            return words.join(' ');
+          });
+        }
         function forSpeech(text) {
+          const spoken = phoneNumbersToEnglishWords(text);
           // ElevenLabs v3 reads native Bengali "স্যার" / "ম্যাম" naturally; Nabanita/Google sound clearer with "Sir" / "Ma'am"
-          if (!azureReady && elevenReady && selectedLiveModel !== 'browser') return String(text);
-          return String(text).replace(/স্যার/g, 'Sir').replace(/ম্যাম/g, "Ma'am").replace(/ম্যাডাম/g, "Ma'am");
+          if (!azureReady && elevenReady && selectedLiveModel !== 'browser') return spoken;
+          return spoken.replace(/স্যার/g, 'Sir').replace(/ম্যাম/g, "Ma'am").replace(/ম্যাডাম/g, "Ma'am");
         }
 
         // ===== One voice for both languages (toggle) =====

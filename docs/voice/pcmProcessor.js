@@ -94,7 +94,7 @@ export function attachMicToDeepgram(stream, deepgram, opts = {}) {
       const now = Date.now();
       if (rms < noiseFloor * 1.8) noiseFloor = noiseFloor * 0.95 + rms * 0.05;
       const openThresh = Math.max(0.004, noiseFloor * 2.0);
-      if (rms >= openThresh) gateOpenUntil = now + 450;
+      if (rms >= openThresh) gateOpenUntil = now + 280;
       if (now <= gateOpenUntil) {
         pcm = float32ToPcm16k(input, ctx.sampleRate);
       } else {
