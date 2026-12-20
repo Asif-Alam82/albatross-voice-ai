@@ -3053,5 +3053,52 @@
         if ('speechSynthesis' in window) window.speechSynthesis.onvoiceschanged = () => {};
       })();
     </script>
+    <script type="module">
+      import {
+        VoiceDiagnostics,
+        MicrophoneManager,
+        DeepgramService,
+        AudioPlaybackManager,
+        GeminiService,
+        ConversationController
+      } from './voice/index.js';
+
+      const diagnostics = new VoiceDiagnostics();
+      const micManager = new MicrophoneManager({ diagnostics });
+      const audioPlayer = new AudioPlaybackManager({ diagnostics });
+      const gemini = new GeminiService({
+        endpoint: 'https://albatross-voice-ai.vercel.app/api/chat',
+        diagnostics
+      });
+      let controller = null;
+      const deepgram = new DeepgramService({
+        tokenUrl: 'https://albatross-voice-ai.vercel.app/api/deepgram-token',
+        diagnostics,
+        onFinal: (text) => controller?.handleFinalTranscript(text)
+      });
+      controller = new ConversationController({
+        micManager,
+        deepgram,
+        gemini,
+        audioPlayer,
+        diagnostics,
+        ttsUrlBuilder: (text, lang, emotion) => {
+          if (lang === 'bn') {
+            return `https://albatross-voice-ai.vercel.app/api/tts?lang=bn&emo=${encodeURIComponent(emotion || 'warm')}&text=${encodeURIComponent(text)}`;
+          }
+          return `https://albatross-voice-ai.vercel.app/api/elevenlabs-tts?lang=en&emo=${encodeURIComponent(emotion || 'warm')}&text=${encodeURIComponent(text)}`;
+        }
+      });
+
+      window.albatrossDiagnostics = diagnostics;
+      window.albatrossVoiceEngine = {
+        diagnostics,
+        micManager,
+        deepgram,
+        audioPlayer,
+        gemini,
+        controller
+      };
+    </script>
   </body>
 </html>

@@ -8,6 +8,7 @@
     "api/tts.js": { "maxDuration": 15 },
     "api/live-token.js": { "maxDuration": 15 },
     "api/deepgram-token.js": { "maxDuration": 15 },
-    "api/elevenlabs-tts.js": { "maxDuration": 25 }
+    "api/elevenlabs-tts.js": { "maxDuration": 25 },
+    "api/chat.js": { "maxDuration": 20 }
   }
 }
