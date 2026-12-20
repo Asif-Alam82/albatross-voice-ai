@@ -1041,14 +1041,14 @@
         const currentRate = () => (elevenReady || (azureReady && streamLocale.startsWith('bn')) ? 1.0 : BN_RATE * (EMO_RATE[currentEmotion] || 1));
 
         function ttsUrl(chunk) {
-          // Prefer ElevenLabs expressive female voice for both Bangla & English replies
+          // Prefer authentic Bangladeshi female voice (Nabanita) for Bengali — free, clear, emotional!
+          if (azureReady && streamLocale.startsWith('bn')) {
+            return `${TTS_PROXY}?lang=bn&emo=${currentEmotion}&text=${encodeURIComponent(chunk)}`;
+          }
+          // Prefer ElevenLabs expressive female voice for English (or Bengali fallback if Nabanita is offline)
           if (elevenReady && selectedLiveModel !== 'browser') {
             const langCode = streamLocale.startsWith('bn') ? 'bn' : 'en';
             return `${ELEVENLABS_TTS_URL}?lang=${langCode}&emo=${currentEmotion}&text=${encodeURIComponent(chunk)}`;
-          }
-          // Secondary: Azure (Nabanita) for Bangla only
-          if (azureReady && streamLocale.startsWith('bn')) {
-            return `${TTS_PROXY}?lang=bn&emo=${currentEmotion}&text=${encodeURIComponent(chunk)}`;
           }
           return `https://translate.google.com/translate_tts?ie=UTF-8&tl=${streamLocale}&client=tw-ob&ttsspeed=1&q=${encodeURIComponent(chunk)}`;
         }
@@ -1170,8 +1170,8 @@
         // Reliable Android Chrome TTS: uses real Bangladeshi Bengali MP3 female voice so it works even without Android Bengali TTS packs
         // Bangla voices read "স্যার" like "shar" — write the English word so she clearly says "Sir" / "Ma'am"
         function forSpeech(text) {
-          // ElevenLabs v3 reads native Bengali "স্যার" / "ম্যাম" naturally without switching to an English accent
-          if (elevenReady && selectedLiveModel !== 'browser') return String(text);
+          // ElevenLabs v3 reads native Bengali "স্যার" / "ম্যাম" naturally; Nabanita/Google sound clearer with "Sir" / "Ma'am"
+          if (!azureReady && elevenReady && selectedLiveModel !== 'browser') return String(text);
           return String(text).replace(/স্যার/g, 'Sir').replace(/ম্যাম/g, "Ma'am").replace(/ম্যাডাম/g, "Ma'am");
         }
 
