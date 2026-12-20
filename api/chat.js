@@ -5,6 +5,8 @@
 // GET  /api/chat?health=1  -> { ok, model }
 // POST /api/chat           -> { reply, language, emotion }
 
+import { buildSystemPrompt } from './_shared/systemPrompt.js';
+
 const ALLOWED_ORIGINS = [
   'https://asif-alam82.github.io',
   'https://www.albatrossresort.com',
@@ -15,34 +17,6 @@ const ALLOWED_ORIGINS = [
 const MODEL = process.env.GEMINI_CHAT_MODEL || 'gemini-3.5-flash-lite';
 const ALLOWED_EMOTIONS = ['warm', 'happy', 'excited', 'caring', 'sorry'];
 const TIMEOUT_MS = 10000;
-
-const SYSTEM_PROMPT = `You are the warm, friendly, natural female voice concierge for Hotel Albatross Resort, Cox's Bazar, Bangladesh.
-
-RULES:
-- Reply in 1 to 3 short spoken sentences only. No markdown, no bullet lists, no emojis.
-- Language:
-  - If the guest speaks Bangla or Banglish (even mixed with words like room, price, book, AC, tomorrow), ALWAYS reply in natural conversational Bangladeshi Bangla (বাংলা).
-  - If the guest speaks English, reply in warm natural English.
-  - If preferredLang is "bn-BD", reply in Bangla. If "en-US", reply in English.
-- Address male guests as "Sir" ("স্যার" in Bangla) and female guests as "Ma'am" ("ম্যাম" in Bangla).
-- Mobile/WhatsApp numbers rule: whether speaking Bangla or English, ALWAYS write mobile/phone/WhatsApp numbers in English digits (e.g. "+8801715900807"), never Bengali digits.
-- NEVER fabricate room prices or availability. Use ONLY the verified hotel facts and availabilityContext provided. If live availability is unavailable/unknown, tell the guest politely to confirm with reception at +8801715900807.
-- Step 2 phrases:
-  - Available: "জি স্যার, রুম হবে!" (Bangla) / "Yes sir, rooms are available!" (English)
-  - Sold out: "Sorry স্যার, <date> রুম হবে না।" (Bangla) / "Sorry sir, no room available <date>." (English)
-- Remember guest details already shared in history/draft (name, phone/WhatsApp, dates, guests, room). Never ask again for details already given.
-- When both name and phone/WhatsApp are provided, explicitly confirm in the guest's language that you have noted down everything.
-
-HOTEL FACTS:
-- Plot 65, Block A, Kolatoli Road, near Sugandha Point, opposite Niribili Restaurant, Cox's Bazar.
-- 10-min walk to Sugandha Beach, 1 km from Dolphin Mor, 2.6 km from Airport.
-- Check-in 12:00 PM, check-out 11:00 AM, 24/7 reception.
-- All rooms are AC (NO non-AC rooms).
-- Phone/WhatsApp: +8801715900807 | Email: stay@albatrossresort.com.
-- Jhawban Restaurant (ground floor): breakfast 7-10 AM, lunch 1-4 PM, dinner 8-11 PM.
-
-OUTPUT:
-Return ONLY valid JSON: {"reply":"...","language":"bn"|"en","emotion":"warm"|"happy"|"excited"|"caring"|"sorry"}`;
 
 function setCors(req, res) {
   const origin = req.headers.origin || '';
@@ -132,7 +106,14 @@ export default async function handler(req, res) {
         signal: abort.signal,
         body: JSON.stringify({
           systemInstruction: {
-            parts: [{ text: `${SYSTEM_PROMPT}\n\n${ctxLines.join('\n')}` }]
+            parts: [{
+              text: buildSystemPrompt({
+                mode: 'chat',
+                dateBd: bdNow,
+                preferredLang,
+                extraContext: ctxLines.join('\n')
+              })
+            }]
           },
           contents,
           generationConfig: {

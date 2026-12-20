@@ -5,6 +5,8 @@
 // GET  /api/live-token?health=1  -> { ok, model, voice }
 // POST /api/live-token           -> { token, model, voice, expireTime }
 
+import { buildSystemPrompt } from './_shared/systemPrompt.js';
+
 const ALLOWED_ORIGINS = [
   'https://asif-alam82.github.io',
   'https://www.albatrossresort.com',
@@ -197,7 +199,7 @@ export default async function handler(req, res) {
         }
       },
       systemInstruction: {
-        parts: [{ text: `${SYSTEM_INSTRUCTION}\n\nToday's date in Cox's Bazar, Bangladesh is ${bdNow}.` }]
+        parts: [{ text: buildSystemPrompt({ mode: 'live', dateBd: bdNow }) }]
       },
       tools: [{ functionDeclarations: TOOL_DECLARATIONS }]
     }
