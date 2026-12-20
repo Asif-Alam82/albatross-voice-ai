@@ -1170,6 +1170,8 @@
         // Reliable Android Chrome TTS: uses real Bangladeshi Bengali MP3 female voice so it works even without Android Bengali TTS packs
         // Bangla voices read "স্যার" like "shar" — write the English word so she clearly says "Sir" / "Ma'am"
         function forSpeech(text) {
+          // ElevenLabs v3 reads native Bengali "স্যার" / "ম্যাম" naturally without switching to an English accent
+          if (elevenReady && selectedLiveModel !== 'browser') return String(text);
           return String(text).replace(/স্যার/g, 'Sir').replace(/ম্যাম/g, "Ma'am").replace(/ম্যাডাম/g, "Ma'am");
         }
 

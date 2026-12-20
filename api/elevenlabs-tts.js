@@ -12,20 +12,22 @@ const ALLOWED_ORIGINS = [
   'https://albatross-resort.vercel.app'
 ];
 
-// Default expressive female voice (override via ELEVENLABS_VOICE_ID env var on Vercel)
-const DEFAULT_VOICE_ID = process.env.ELEVENLABS_VOICE_ID || 'EXAVITQu4vr4xnSDxMaL'; // Sarah (warm, expressive female)
-// eleven_flash_v2_5 gives lowest latency (~75–300ms) while supporting Bengali + English
-const DEFAULT_MODEL_ID = process.env.ELEVENLABS_MODEL_ID || 'eleven_flash_v2_5';
-const ALLOWED_MODELS = ['eleven_flash_v2_5', 'eleven_v3', 'eleven_multilingual_v2'];
+// Default female voices (override via Vercel env vars)
+const DEFAULT_VOICE_ID = process.env.ELEVENLABS_VOICE_ID || 'EXAVITQu4vr4xnSDxMaL'; // Sarah (fallback English/multilingual)
+// Native warm Bengali female voice ("Israt") for authentic Bangladeshi/Bengali pronunciation
+const DEFAULT_BN_VOICE_ID = process.env.ELEVENLABS_BN_VOICE_ID || process.env.ELEVENLABS_VOICE_ID || 'bAflOx3qWJ0dSskWpOUH';
+// eleven_v3 natively supports Bengali (70+ languages) with rich emotion tags; flash_v2_5 sounded Banglish
+const DEFAULT_MODEL_ID = process.env.ELEVENLABS_MODEL_ID || 'eleven_v3';
+const ALLOWED_MODELS = ['eleven_v3', 'eleven_v3_conversational', 'eleven_multilingual_v2', 'eleven_flash_v2_5'];
 const MAX_CHARS = 800;
 
-// Emotion-aware ElevenLabs voice settings
+// Emotion-aware ElevenLabs voice settings + v3 audio emotion tags
 const EMO_SETTINGS = {
-  excited: { stability: 0.32, similarity_boost: 0.78, style: 0.65, speed: 1.04 },
-  happy:   { stability: 0.38, similarity_boost: 0.78, style: 0.50, speed: 1.03 },
-  warm:    { stability: 0.48, similarity_boost: 0.80, style: 0.35, speed: 1.00 },
-  caring:  { stability: 0.55, similarity_boost: 0.82, style: 0.30, speed: 0.96 },
-  sorry:   { stability: 0.60, similarity_boost: 0.82, style: 0.25, speed: 0.94 }
+  excited: { stability: 0.30, similarity_boost: 0.78, style: 0.70, speed: 1.04, tag: '[excited] ' },
+  happy:   { stability: 0.35, similarity_boost: 0.80, style: 0.55, speed: 1.02, tag: '[happily] ' },
+  warm:    { stability: 0.45, similarity_boost: 0.82, style: 0.40, speed: 0.99, tag: '[warmly] ' },
+  caring:  { stability: 0.50, similarity_boost: 0.82, style: 0.35, speed: 0.96, tag: '[gently] ' },
+  sorry:   { stability: 0.50, similarity_boost: 0.82, style: 0.35, speed: 0.94, tag: '[apologetically] ' }
 };
 
 function setCors(req, res) {
@@ -38,6 +40,36 @@ function setCors(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   return ok;
+}
+
+async function synthesize({ key, voiceId, modelId, text, langCode, voiceSettings }) {
+  const body = {
+    text,
+    model_id: modelId,
+    voice_settings: {
+      stability: voiceSettings.stability,
+      similarity_boost: voiceSettings.similarity_boost,
+      style: voiceSettings.style,
+      use_speaker_boost: true,
+      speed: voiceSettings.speed
+    }
+  };
+  // Explicitly lock language so Bengali is NEVER read with an English/Banglish accent
+  if (langCode && modelId !== 'eleven_multilingual_v2') {
+    body.language_code = langCode;
+  }
+  return fetch(
+    `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128`,
+    {
+      method: 'POST',
+      headers: {
+        'xi-api-key': key,
+        'Content-Type': 'application/json',
+        Accept: 'audio/mpeg'
+      },
+      body: JSON.stringify(body)
+    }
+  );
 }
 
 export default async function handler(req, res) {
@@ -53,6 +85,7 @@ export default async function handler(req, res) {
       ok: !!key,
       model: DEFAULT_MODEL_ID,
       voiceId: DEFAULT_VOICE_ID,
+      bnVoiceId: DEFAULT_BN_VOICE_ID,
       allowedModels: ALLOWED_MODELS
     });
   }
@@ -62,44 +95,42 @@ export default async function handler(req, res) {
   const fromAllowedSite = ALLOWED_ORIGINS.some(o => referer.startsWith(o)) || /^http:\/\/localhost/.test(referer) || !referer;
   if (!fromAllowedSite) return res.status(403).json({ error: 'forbidden' });
 
-  const text = String(q.text || '').trim().slice(0, MAX_CHARS);
-  if (!text) return res.status(400).json({ error: 'text required' });
+  const rawText = String(q.text || '').trim().slice(0, MAX_CHARS);
+  if (!rawText) return res.status(400).json({ error: 'text required' });
 
+  const hasBengali = /[\u0980-\u09FF]/.test(rawText);
+  const langCode = q.lang === 'bn' || hasBengali ? 'bn' : 'en';
   const emo = String(q.emo || 'warm');
   const voiceSettings = EMO_SETTINGS[emo] || EMO_SETTINGS.warm;
   const reqModel = String(q.model || '');
-  const modelId = ALLOWED_MODELS.includes(reqModel) ? reqModel : DEFAULT_MODEL_ID;
-  const voiceId = /^[A-Za-z0-9]{10,40}$/.test(String(q.voiceId || '')) ? String(q.voiceId) : DEFAULT_VOICE_ID;
+  // Always use eleven_v3 for Bengali so it speaks real expressive Bangla (not Banglish)
+  const modelId = ALLOWED_MODELS.includes(reqModel)
+    ? (langCode === 'bn' && reqModel === 'eleven_flash_v2_5' ? 'eleven_v3' : reqModel)
+    : DEFAULT_MODEL_ID;
+  const primaryVoiceId = /^[A-Za-z0-9]{10,40}$/.test(String(q.voiceId || ''))
+    ? String(q.voiceId)
+    : (langCode === 'bn' ? DEFAULT_BN_VOICE_ID : DEFAULT_VOICE_ID);
+  // Prepend emotion audio tag for v3 expressive models
+  const text = (modelId === 'eleven_v3' || modelId === 'eleven_v3_conversational') && !rawText.startsWith('[')
+    ? `${voiceSettings.tag || ''}${rawText}`
+    : rawText;
 
   try {
-    const r = await fetch(
-      `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/stream?output_format=mp3_44100_128`,
-      {
-        method: 'POST',
-        headers: {
-          'xi-api-key': key,
-          'Content-Type': 'application/json',
-          Accept: 'audio/mpeg'
-        },
-        body: JSON.stringify({
-          text,
-          model_id: modelId,
-          voice_settings: {
-            stability: voiceSettings.stability,
-            similarity_boost: voiceSettings.similarity_boost,
-            style: voiceSettings.style,
-            use_speaker_boost: true,
-            speed: voiceSettings.speed
-          }
-        })
-      }
-    );
+    let r = await synthesize({ key, voiceId: primaryVoiceId, modelId, text, langCode, voiceSettings });
+    let usedVoice = primaryVoiceId;
+    // If Bengali library voice isn't added to the user's ElevenLabs account yet, fall back cleanly to DEFAULT_VOICE_ID (still with eleven_v3 + language_code:'bn'!)
+    if (!r.ok && primaryVoiceId !== DEFAULT_VOICE_ID) {
+      r = await synthesize({ key, voiceId: DEFAULT_VOICE_ID, modelId, text, langCode, voiceSettings });
+      usedVoice = DEFAULT_VOICE_ID;
+    }
     if (!r.ok) {
       const detail = await r.text().catch(() => '');
       return res.status(502).json({ error: `elevenlabs ${r.status}`, detail: detail.slice(0, 300) });
     }
     const buf = Buffer.from(await r.arrayBuffer());
     res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('X-ElevenLabs-Voice', usedVoice);
+    res.setHeader('X-ElevenLabs-Model', modelId);
     res.setHeader('Cache-Control', 'public, max-age=3600, s-maxage=86400');
     return res.status(200).send(buf);
   } catch (err) {
