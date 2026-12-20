@@ -2905,28 +2905,18 @@
             addMsg('assistant', welcomeEn, 'en');
             await speak(welcomeEn, 'en');
           } else {
-            // Bengali-style welcome first (pre-made Bangladeshi female voice files = instant start, no loading pause)
+            // Bengali-style welcome in ONE consistent voice (no second English voice speaking after Nabanita)
             addMsg('assistant', welcomeBn, 'bn');
-            if (preferredLang === 'auto') addMsg('assistant', welcomeEnTail, 'en');
             setState('speaking', 'আসসালামু আলাইকুম… (থামাতে ট্যাপ করুন)');
             if (elevenReady && selectedLiveModel !== 'browser') {
-              // ElevenLabs greets warmly in one consistent female voice
               await speak(welcomeBn, 'bn');
-              if (preferredLang === 'auto' && !audioPlaybackCancelled && callActive) await speak(welcomeEnTail, 'en');
             } else if (azureReady) {
-              // Nabanita greets in Bangla, Neerja adds the short English line
               await speak(welcomeBn, 'bn');
-              if (preferredLang === 'auto' && !audioPlaybackCancelled && callActive) await speak(welcomeEnTail, 'en');
             } else try {
-              const p0 = bnPlayers[0], p1 = bnPlayers[1];
+              const p0 = bnPlayers[0];
               p0.src = guestTitle === 'mam' ? 'greeting_bn_mam.mp3' : 'greeting_bn.mp3';
               p0.playbackRate = 1.05;
-              if (preferredLang === 'auto' && !oneVoice) { p1.src = guestTitle === 'mam' ? 'greeting_en_mam.mp3' : 'greeting_en.mp3'; try { p1.load(); } catch {} }
               await playLoaded(p0);
-              if (preferredLang === 'auto' && !audioPlaybackCancelled) {
-                if (oneVoice) await speak(welcomeEnTail, 'en');
-                else await playLoaded(p1);
-              }
             } catch {
               // Pre-made greeting failed (blocked/paused) => speak it live, then phone voice as last resort
               if (!audioPlaybackCancelled) {
@@ -3122,9 +3112,20 @@
       let controller = null;
       let activeModeLang = 'auto';
 
+      const isModularEcho = (text) => {
+        if (!controller || controller.state !== 'speaking') return false;
+        const spoken = (controller.activeSpokenText || '').toLowerCase();
+        if (!spoken) return true; // while speaking with no text ref, ignore stray leak
+        const tokens = String(text || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(w => w.length > 1);
+        if (!tokens.length) return true;
+        const hits = tokens.filter(w => spoken.includes(w)).length;
+        return hits / tokens.length >= 0.4;
+      };
+
       const deepgram = new DeepgramService({
         tokenUrl: 'https://albatross-voice-ai.vercel.app/api/deepgram-token',
         diagnostics,
+        isEcho: isModularEcho,
         onInterim: (text) => {
           if (liveStatus && text) liveStatus.textContent = `Heard: "${text}"`;
         },
@@ -3152,7 +3153,8 @@
         },
         onMessage: (role, text) => appendUiMessage(role, text),
         ttsUrlBuilder: (text, lang, emotion) => {
-          if (lang === 'bn') {
+          // Always use Nabanita whenever the reply is Bengali or contains Bengali script
+          if (lang === 'bn' || /[\u0980-\u09FF]/.test(text)) {
             return `https://albatross-voice-ai.vercel.app/api/tts?lang=bn&emo=${encodeURIComponent(emotion || 'warm')}&text=${encodeURIComponent(text)}`;
           }
           return `https://albatross-voice-ai.vercel.app/api/elevenlabs-tts?lang=en&emo=${encodeURIComponent(emotion || 'warm')}&text=${encodeURIComponent(text)}`;
