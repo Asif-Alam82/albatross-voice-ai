@@ -5,6 +5,8 @@
 // GET  /api/chat?health=1  -> { ok, model }
 // POST /api/chat           -> { reply, language, emotion }
 
+import fs from 'node:fs';
+import path from 'node:path';
 import { buildSystemPrompt } from './_shared/systemPrompt.js';
 
 const ALLOWED_ORIGINS = [
@@ -17,6 +19,33 @@ const ALLOWED_ORIGINS = [
 const MODEL = process.env.GEMINI_CHAT_MODEL || 'gemini-3.5-flash-lite';
 const ALLOWED_EMOTIONS = ['warm', 'happy', 'excited', 'caring', 'sorry'];
 const TIMEOUT_MS = 10000;
+
+let cachedSnapshot = null;
+let cachedAt = 0;
+function loadAuthoritativeAvailability(bdNow) {
+  const now = Date.now();
+  if (cachedSnapshot && now - cachedAt < 60_000) return cachedSnapshot;
+  try {
+    const file = path.join(process.cwd(), 'docs', 'availability.json');
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const nextNights = {};
+    const base = new Date(`${bdNow}T00:00:00Z`);
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(base.getTime() + i * 86400000).toISOString().slice(0, 10);
+      if (raw.nights && raw.nights[d]) nextNights[d] = raw.nights[d];
+    }
+    cachedSnapshot = {
+      source: raw.source || 'docs/availability.json',
+      updated: raw.updated || null,
+      rooms: Array.isArray(raw.rooms) ? raw.rooms : [],
+      next7Nights: nextNights
+    };
+    cachedAt = now;
+    return cachedSnapshot;
+  } catch {
+    return null;
+  }
+}
 
 function setCors(req, res) {
   const origin = req.headers.origin || '';
@@ -70,11 +99,11 @@ export default async function handler(req, res) {
 
   const preferredLang = String(body.preferredLang || 'auto');
   const history = Array.isArray(body.history) ? body.history.slice(-12) : [];
+  const bdNow = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const availabilityContext = body.availabilityContext && typeof body.availabilityContext === 'object'
     ? body.availabilityContext
-    : null;
+    : loadAuthoritativeAvailability(bdNow);
   const draft = body.draft && typeof body.draft === 'object' ? body.draft : null;
-  const bdNow = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
   const contents = [];
   for (const item of history) {
@@ -88,7 +117,7 @@ export default async function handler(req, res) {
 
   const ctxLines = [`Today in Cox's Bazar, Bangladesh: ${bdNow}`, `preferredLang: ${preferredLang}`];
   if (availabilityContext) {
-    ctxLines.push(`Verified availability context: ${JSON.stringify(availabilityContext).slice(0, 2000)}`);
+    ctxLines.push(`Verified availability context: ${JSON.stringify(availabilityContext).slice(0, 2600)}`);
   }
   if (draft) {
     ctxLines.push(`Known booking draft (do not re-ask given details): ${JSON.stringify(draft).slice(0, 600)}`);
