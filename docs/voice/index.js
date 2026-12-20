@@ -9,3 +9,4 @@ export { DeepgramService, dedupeWords, mergeTranscript } from './deepgramService
 export { AudioPlaybackManager } from './audioPlayer.js';
 export { GeminiService } from './geminiService.js';
 export { ConversationController } from './controller.js';
+export { float32ToPcm16k, computeRms, attachMicToDeepgram } from './pcmProcessor.js';

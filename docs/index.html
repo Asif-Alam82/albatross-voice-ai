@@ -2861,15 +2861,32 @@
         }
 
         async function startCall() {
+          // Mode 1: Gemini Live (sole primary STT + LLM + TTS engine)
           if (liveReady && (selectedLiveModel === 'gemini-live-1' || selectedLiveModel === 'gemini-4-live')) {
             try {
               await startGeminiLiveCall();
               return;
             } catch (err) {
-              console.warn('Gemini Live unavailable, falling back:', err);
+              console.warn('Gemini Live unavailable:', err);
               stopGeminiLiveCall();
             }
           }
+          // Mode 2: Modular Deepgram STT + Gemini Chat API + Nabanita/ElevenLabs TTS (single MicrophoneManager stream)
+          if (selectedLiveModel === 'deepgram-elevenlabs' && window.albatrossVoiceEngine?.startDeepgramMode) {
+            const started = await window.albatrossVoiceEngine.startDeepgramMode({
+              preferredLang,
+              noiseFilter: noiseFilterEnabled
+            });
+            if (started) {
+              callActive = true;
+              startBtn.classList.add('active');
+              startBtn.textContent = 'End Voice Call';
+              return;
+            }
+            // Do not silently launch a second competing engine unless the user chooses Browser Fast
+            return;
+          }
+          // Mode 3: Browser Fast (SpeechRecognition + fallback script/TTS)
           currentEmotion = 'warm';
           unlockBengaliAudio();
           callActive = true;
@@ -3035,6 +3052,10 @@
           c.addEventListener('click', () => {
             const q = c.getAttribute('data-q');
             if (liveActive && sendLiveText(q)) return;
+            if (window.albatrossVoiceEngine?.isActive?.()) {
+              window.albatrossVoiceEngine.controller.handleFinalTranscript(q);
+              return;
+            }
             unlockBengaliAudio();
             processUserText(q);
           });
@@ -3046,6 +3067,10 @@
           if (!val) return;
           chatInput.value = '';
           if (liveActive && sendLiveText(val)) return;
+          if (window.albatrossVoiceEngine?.isActive?.()) {
+            window.albatrossVoiceEngine.controller.handleFinalTranscript(val);
+            return;
+          }
           unlockBengaliAudio();
           processUserText(val);
         });
@@ -3060,8 +3085,31 @@
         DeepgramService,
         AudioPlaybackManager,
         GeminiService,
-        ConversationController
+        ConversationController,
+        attachMicToDeepgram
       } from './voice/index.js';
+
+      const orb = document.getElementById('orb');
+      const liveStatus = document.getElementById('live-status');
+      const messagesEl = document.getElementById('messages');
+
+      const setUiState = (state, text) => {
+        if (orb) {
+          orb.classList.remove('listening', 'speaking');
+          if (state === 'listening' || state === 'connecting') orb.classList.add('listening');
+          if (state === 'speaking' || state === 'processing') orb.classList.add('speaking');
+        }
+        if (liveStatus && text) liveStatus.textContent = text;
+      };
+
+      const appendUiMessage = (role, text) => {
+        if (!messagesEl || !text) return;
+        const div = document.createElement('div');
+        div.className = `msg ${role === 'user' ? 'user' : 'assistant'}`;
+        div.textContent = text;
+        messagesEl.appendChild(div);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      };
 
       const diagnostics = new VoiceDiagnostics();
       const micManager = new MicrophoneManager({ diagnostics });
@@ -3070,18 +3118,39 @@
         endpoint: 'https://albatross-voice-ai.vercel.app/api/chat',
         diagnostics
       });
+      let detachMic = null;
       let controller = null;
+      let activeModeLang = 'auto';
+
       const deepgram = new DeepgramService({
         tokenUrl: 'https://albatross-voice-ai.vercel.app/api/deepgram-token',
         diagnostics,
-        onFinal: (text) => controller?.handleFinalTranscript(text)
+        onInterim: (text) => {
+          if (liveStatus && text) liveStatus.textContent = `Heard: "${text}"`;
+        },
+        onFinal: (text) => controller?.handleFinalTranscript(text),
+        onStatus: (status, detail) => {
+          if (status === 'reconnecting') setUiState('connecting', 'Reconnecting Deepgram…');
+          if (status === 'error' && detail) setUiState('error', detail);
+        }
       });
+
       controller = new ConversationController({
         micManager,
         deepgram,
         gemini,
         audioPlayer,
         diagnostics,
+        getContext: () => ({ preferredLang: activeModeLang }),
+        onStateChange: (state, _prev, detail) => {
+          if (state === 'connecting') setUiState('connecting', 'Connecting Deepgram + Gemini…');
+          else if (state === 'listening') setUiState('listening', 'Listening (Deepgram · nova-3)… speak now');
+          else if (state === 'processing') setUiState('processing', 'Thinking (Gemini)…');
+          else if (state === 'speaking') setUiState('speaking', 'Speaking… (tap orb to interrupt)');
+          else if (state === 'error') setUiState('error', detail || 'Voice error — tap Start to retry');
+          else setUiState('idle', detail || 'Call ended · Tap Start Voice Call anytime');
+        },
+        onMessage: (role, text) => appendUiMessage(role, text),
         ttsUrlBuilder: (text, lang, emotion) => {
           if (lang === 'bn') {
             return `https://albatross-voice-ai.vercel.app/api/tts?lang=bn&emo=${encodeURIComponent(emotion || 'warm')}&text=${encodeURIComponent(text)}`;
@@ -3090,6 +3159,48 @@
         }
       });
 
+      async function startDeepgramMode({ preferredLang = 'auto', noiseFilter = true } = {}) {
+        activeModeLang = preferredLang;
+        const dgLang = preferredLang === 'en-US' ? 'en' : preferredLang === 'bn-BD' ? 'bn' : 'multi';
+        // Unlock AudioContext inside the click gesture before any async awaits
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = AudioCtx ? new AudioCtx() : null;
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        const ok = await controller.startSession({ model: 'nova-3', language: dgLang });
+        if (!ok || !micManager.stream) {
+          if (audioCtx) try { audioCtx.close(); } catch {}
+          return false;
+        }
+        // Attach actual 16 kHz mono linear16 PCM stream from single MicrophoneManager to DeepgramService
+        if (detachMic) { detachMic(); detachMic = null; }
+        const detachGraph = attachMicToDeepgram(micManager.stream, deepgram, {
+          noiseFilter,
+          audioContext: audioCtx
+        });
+        detachMic = () => {
+          detachGraph();
+          if (audioCtx) try { audioCtx.close(); } catch {}
+        };
+        const greetBn = 'আসসালামু আলাইকুম! অ্যালবাট্রস রিসোর্টে আপনাকে আন্তরিক স্বাগতম। স্যার, বলুন, আমি আপনাকে কীভাবে সাহায্য করতে পারি?';
+        const greetEn = 'Assalamu Alaikum. Welcome to Albatross Resort. Sir, how may I help you?';
+        if (preferredLang === 'en-US') {
+          await controller.speakGreeting(greetEn, 'en', 'warm');
+        } else {
+          await controller.speakGreeting(greetBn, 'bn', 'warm');
+        }
+        return true;
+      }
+
+      function stopDeepgramMode(reason = 'user-ended') {
+        if (detachMic) {
+          detachMic();
+          detachMic = null;
+        }
+        controller.endSession(reason);
+      }
+
       window.albatrossDiagnostics = diagnostics;
       window.albatrossVoiceEngine = {
         diagnostics,
@@ -3097,7 +3208,10 @@
         deepgram,
         audioPlayer,
         gemini,
-        controller
+        controller,
+        startDeepgramMode,
+        stopDeepgramMode,
+        isActive: () => controller.sessionActive
       };
     </script>
   </body>

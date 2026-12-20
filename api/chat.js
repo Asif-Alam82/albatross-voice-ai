@@ -12,7 +12,7 @@ const ALLOWED_ORIGINS = [
   'https://albatross-resort.vercel.app'
 ];
 
-const MODEL = process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash';
+const MODEL = process.env.GEMINI_CHAT_MODEL || 'gemini-3.5-flash-lite';
 const ALLOWED_EMOTIONS = ['warm', 'happy', 'excited', 'caring', 'sorry'];
 const TIMEOUT_MS = 10000;
 

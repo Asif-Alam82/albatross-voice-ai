@@ -378,3 +378,57 @@ test('Bonus: Deepgram never sends duplicate audio chunk seq or empty transcripts
   assert.equal(h.deepgram.flushUtterance('manual'), null);
   h.controller.endSession();
 });
+
+test('15. PCM pipeline downsamples 48kHz Float32 to 16kHz signed Int16 mono accurately', async () => {
+  const { float32ToPcm16k, computeRms } = await import('../docs/voice/pcmProcessor.js');
+  const src = new Float32Array(4800); // 100ms @ 48kHz
+  for (let i = 0; i < src.length; i++) {
+    src[i] = Math.sin((2 * Math.PI * 440 * i) / 48000) * 0.5;
+  }
+  const pcm = float32ToPcm16k(src, 48000);
+  assert.equal(pcm.length, 1600); // 100ms @ 16kHz
+  assert.ok(pcm instanceof Int16Array);
+  let maxAbs = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    assert.ok(pcm[i] >= -32768 && pcm[i] <= 32767);
+    if (Math.abs(pcm[i]) > maxAbs) maxAbs = Math.abs(pcm[i]);
+  }
+  assert.ok(maxAbs > 10000 && maxAbs < 20000, `expected amplitude ~16383, got ${maxAbs}`);
+  assert.ok(computeRms(src) > 0.3);
+});
+
+test('16. Integration: attachMicToDeepgram streams actual PCM buffers to DeepgramService.sendAudioChunk', async () => {
+  const { attachMicToDeepgram } = await import('../docs/voice/pcmProcessor.js');
+  const h = createHarness();
+  await h.controller.startSession();
+  const ws = FakeWebSocket.instances[0];
+  let capturedHandler = null;
+  const fakeAudioCtx = {
+    sampleRate: 48000,
+    state: 'running',
+    resume: async () => {},
+    close: async () => {},
+    destination: {},
+    createMediaStreamSource: () => ({ connect() {}, disconnect() {} }),
+    createBiquadFilter: () => ({ type: '', frequency: { value: 0 }, connect() {}, disconnect() {} }),
+    createGain: () => ({ gain: { value: 1 }, connect() {}, disconnect() {} }),
+    createScriptProcessor: () => ({
+      connect() {},
+      disconnect() {},
+      set onaudioprocess(fn) { capturedHandler = fn; },
+      get onaudioprocess() { return capturedHandler; }
+    })
+  };
+  const detach = attachMicToDeepgram(h.fakeStream, h.deepgram, {
+    noiseFilter: true,
+    audioContext: fakeAudioCtx
+  });
+  const loud = new Float32Array(4096);
+  for (let i = 0; i < loud.length; i++) loud[i] = Math.sin(i * 0.1) * 0.4;
+  capturedHandler({ inputBuffer: { getChannelData: () => loud } });
+  assert.equal(ws.sent.length, 1);
+  assert.ok(ws.sent[0] instanceof ArrayBuffer);
+  assert.equal(ws.sent[0].byteLength, Math.round(4096 / 3) * 2); // 16-bit mono @ 16kHz
+  detach();
+  h.controller.endSession();
+});
