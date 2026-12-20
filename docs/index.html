@@ -2692,13 +2692,16 @@
 
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           liveOutCtx = new AudioCtx({ sampleRate: 24000 });
-          if (liveOutCtx.state === 'suspended') await liveOutCtx.resume().catch(() => {});
+          if (liveOutCtx.state === 'suspended') liveOutCtx.resume().catch(() => {});
+          // Create & resume input AudioContext inside the tap gesture so Android Chrome never keeps it suspended
+          liveInCtx = new AudioCtx();
+          if (liveInCtx.state === 'suspended') liveInCtx.resume().catch(() => {});
 
           liveStream = await navigator.mediaDevices.getUserMedia({
             audio: {
               echoCancellation: true,
               noiseSuppression: noiseFilterEnabled,
-              autoGainControl: false,
+              autoGainControl: true,
               channelCount: 1
             }
           });
@@ -2724,18 +2727,19 @@
             if (msg.setupComplete) {
               // Start streaming mic audio at 16 kHz PCM
               try {
-                liveInCtx = new AudioCtx();
-                if (liveInCtx.state === 'suspended') await liveInCtx.resume().catch(() => {});
+                if (liveInCtx && liveInCtx.state === 'suspended') await liveInCtx.resume().catch(() => {});
                 const src = liveInCtx.createMediaStreamSource(liveStream);
-                // Voice-band filter: cuts fan/wind/bump rumble (<150Hz) and sharp hiss/sneeze clicks (>3400Hz)
+                // Voice-band filter: cuts fan/wind/bump rumble (<120Hz) and sharp hiss (>3800Hz)
                 const hp = liveInCtx.createBiquadFilter();
                 hp.type = 'highpass';
-                hp.frequency.value = 150;
+                hp.frequency.value = 120;
                 const lp = liveInCtx.createBiquadFilter();
                 lp.type = 'lowpass';
-                lp.frequency.value = 3400;
-                // Adaptive soft noise gate: suppresses distant background voices/hum without clipping words
-                let noiseFloor = 0.008;
+                lp.frequency.value = 3800;
+                const silentGain = liveInCtx.createGain();
+                silentGain.gain.value = 0;
+                // Gentle adaptive noise gate so quiet Bengali speech is never muted into silence
+                let noiseFloor = 0.003;
                 let gateOpenUntil = 0;
                 let gateWasOpen = false;
                 liveProc = liveInCtx.createScriptProcessor(4096, 1, 1);
@@ -2750,12 +2754,11 @@
                     for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
                     const rms = Math.sqrt(sum / input.length);
                     const nowMs = Date.now();
-                    // Slowly track quiet ambient floor (never let loud speech pull the floor up)
-                    if (rms < noiseFloor * 1.8) noiseFloor = noiseFloor * 0.94 + rms * 0.06;
-                    const openThresh = Math.max(0.016, noiseFloor * 2.8);
+                    if (rms < noiseFloor * 1.8) noiseFloor = noiseFloor * 0.95 + rms * 0.05;
+                    const openThresh = Math.max(0.004, noiseFloor * 2.0);
                     if (rms >= openThresh) {
                       if (!gateWasOpen) perfStart('live-' + selectedLiveModel);
-                      gateOpenUntil = nowMs + 320; // 320ms holdover keeps soft word endings without adding lag
+                      gateOpenUntil = nowMs + 450;
                       gateWasOpen = true;
                     }
                     if (nowMs <= gateOpenUntil) {
@@ -2780,7 +2783,8 @@
                 } else {
                   src.connect(liveProc);
                 }
-                liveProc.connect(liveInCtx.destination);
+                liveProc.connect(silentGain);
+                silentGain.connect(liveInCtx.destination);
               } catch (err) {
                 console.warn('Mic stream failed:', err);
               }
