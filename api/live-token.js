@@ -137,8 +137,8 @@ export default async function handler(req, res) {
           disabled: false,
           startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
           endOfSpeechSensitivity: 'END_SENSITIVITY_HIGH',
-          prefixPaddingMs: 180,
-          silenceDurationMs: 380
+          prefixPaddingMs: 160,
+          silenceDurationMs: 300
         }
       },
       systemInstruction: {

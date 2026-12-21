@@ -1942,11 +1942,17 @@
           const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
           const total = Math.round(now - turnPerf.t0);
           const m = turnPerf.marks;
+          const eosBase = m.endOfSpeech !== undefined ? m.endOfSpeech : 0;
+          const rel = (k) => (m[k] !== undefined ? m[k] - eosBase : undefined);
           const parts = [`mode=${turnPerf.mode}`];
+          if (m.endOfSpeech !== undefined) parts.push(`EOS=${m.endOfSpeech}ms`);
+          if (rel('firstServer') !== undefined) parts.push(`srv=${rel('firstServer')}ms`);
+          if (rel('firstAudioChunk') !== undefined) parts.push(`chunk=${rel('firstAudioChunk')}ms`);
+          if (rel('firstAudible') !== undefined) parts.push(`TTFA=${rel('firstAudible')}ms`);
+          else if (m.firstAudio !== undefined) parts.push(`TTFA=${m.firstAudio}ms`);
           if (m.lookup !== undefined) parts.push(`lookup=${m.lookup}ms`);
           if (m.replyReady !== undefined) parts.push(`reply=${m.replyReady}ms`);
           if (m.tool !== undefined) parts.push(`tool=${m.tool}ms`);
-          if (m.firstAudio !== undefined) parts.push(`TTFA=${m.firstAudio}ms`);
           parts.push(`total=${total}ms`);
           if (bargeInCount) parts.push(`bargeIns=${bargeInCount}`);
           if (extra) parts.push(extra);
@@ -2757,7 +2763,7 @@
                 let noiseFloor = 0.003;
                 let gateOpenUntil = 0;
                 let gateWasOpen = false;
-                liveProc = liveInCtx.createScriptProcessor(4096, 1, 1);
+                liveProc = liveInCtx.createScriptProcessor(2048, 1, 1);
                 liveProc.onaudioprocess = (e) => {
                   if (!liveActive || !liveWs || liveWs.readyState !== 1) return;
                   const input = e.inputBuffer.getChannelData(0);
@@ -2773,7 +2779,7 @@
                     const openThresh = Math.max(0.004, noiseFloor * 2.0);
                     if (rms >= openThresh) {
                       if (!gateWasOpen) perfStart('live-' + selectedLiveModel);
-                      gateOpenUntil = nowMs + 450;
+                      gateOpenUntil = nowMs + 280;
                       gateWasOpen = true;
                     }
                     if (nowMs <= gateOpenUntil) {
@@ -2781,10 +2787,11 @@
                     } else {
                       if (gateWasOpen) {
                         gateWasOpen = false;
-                        // Tell Gemini Live the guest finished speaking right away (faster reply!)
-                        ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
+                        // Mark end-of-speech; let server automaticActivityDetection (300ms) be the single turn-ending authority
+                        // so client audioStreamEnd never conflicts with or prematurely cuts natural pauses
+                        perfMark('endOfSpeech');
                       }
-                      pcm = new Int16Array(Math.round(input.length / (liveInCtx.sampleRate / 16000)));
+                      pcm = new Int16Array(Math.max(1, Math.round(input.length / (liveInCtx.sampleRate / 16000))));
                     }
                   }
                   ws.send(JSON.stringify({
@@ -2814,12 +2821,14 @@
             }
 
             if (msg.toolCall) {
+              perfMark('firstServer');
               handleLiveToolCall(msg.toolCall);
               return;
             }
 
             const sc = msg.serverContent;
             if (!sc) return;
+            perfMark('firstServer');
 
             if (sc.interrupted) {
               bargeInCount++;
@@ -2841,12 +2850,14 @@
             if (parts) {
               for (const part of parts) {
                 if (part.inlineData && part.inlineData.data && String(part.inlineData.mimeType || '').startsWith('audio/pcm')) {
+                  perfMark('firstAudioChunk');
                   playLivePcm24k(part.inlineData.data);
                 }
               }
             }
 
             if (sc.turnComplete) {
+              perfMark('fullComplete');
               perfReport();
               flushLiveTranscripts();
               if (!liveSources.length && liveActive) {
@@ -2998,10 +3009,31 @@
         const sttModelSel = document.getElementById('stt-model-select');
         if (sttModelSel) {
           sttModelSel.value = selectedLiveModel;
+          const showSwitchHint = () => {
+            if (selectedLiveModel !== 'gemini-live-1' && selectedLiveModel !== 'gemini-4-live' && timingBar) {
+              timingBar.innerHTML = '';
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'status-pill';
+              btn.style.cursor = 'pointer';
+              btn.textContent = 'Switch to Gemini Live 1 (Fastest)';
+              btn.addEventListener('click', () => {
+                selectedLiveModel = 'gemini-live-1';
+                sttModelSel.value = 'gemini-live-1';
+                try { localStorage.setItem('albatross_live_model', 'gemini-live-1'); } catch {}
+                liveStatus.textContent = 'Switched to Gemini Live 1 (takes effect on next call)';
+                timingBar.textContent = 'Timing: ready (Gemini Live 1)';
+              });
+              timingBar.appendChild(btn);
+            }
+          };
+          showSwitchHint();
           sttModelSel.addEventListener('change', () => {
             selectedLiveModel = sttModelSel.value;
             try { localStorage.setItem('albatross_live_model', selectedLiveModel); } catch {}
             liveStatus.textContent = `Model set to ${sttModelSel.options[sttModelSel.selectedIndex].text} (takes effect on next call)`;
+            if (selectedLiveModel === 'deepgram-elevenlabs' || selectedLiveModel === 'browser') showSwitchHint();
+            else if (timingBar) timingBar.textContent = `Timing: ready (${selectedLiveModel})`;
           });
         }
         const liveVoiceSel = document.getElementById('live-voice-select');
