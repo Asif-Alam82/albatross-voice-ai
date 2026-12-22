@@ -1,0 +1,238 @@
+// @ts-check
+/**
+ * Intelligent Call Closing & Automatic Voice Disconnection state machine.
+ *
+ * Lifecycle:
+ *   ACTIVE -> CLOSING -> GOODBYE_PLAYING -> DISCONNECTING -> ENDED
+ *
+ * Safety guarantees:
+ * - Never disconnects while the guest is speaking.
+ * - Never disconnects on brief silence alone.
+ * - Never disconnects while a tool/API request is pending.
+ * - Cancels closing/disconnect cleanly if the guest interrupts or asks another question.
+ * - Prevents duplicate goodbye messages and duplicate disconnect calls.
+ * - Waits for the actual audio playback completion event (never a fixed timeout).
+ * - Resets cleanly to ACTIVE when a new call starts.
+ */
+
+export const CLOSING_QUESTION_BN =
+  'স্যার, আপনার কি আর কিছু জানার আছে? আমি কি আপনাকে আর কোনোভাবে সাহায্য করতে পারি?';
+
+export const CLOSING_QUESTION_EN =
+  "Sir, is there anything else you'd like to know? Is there anything more I can help you with?";
+
+export const GOODBYE_MESSAGE_BN =
+  'ধন্যবাদ স্যার। Albatross Resort-এর সঙ্গে যোগাযোগ করার জন্য আপনাকে আন্তরিক ধন্যবাদ। আপনার দিনটি সুন্দর কাটুক। আল্লাহ হাফেজ।';
+
+export const GOODBYE_MESSAGE_EN =
+  'Thank you for contacting Albatross Resort. We appreciate your time. Have a wonderful day. Goodbye!';
+
+/** @typedef {'ACTIVE' | 'CLOSING' | 'GOODBYE_PLAYING' | 'DISCONNECTING' | 'ENDED'} CallClosingState */
+/** @typedef {'end_call' | 'continue' | 'ambiguous'} ClosingIntent */
+
+/**
+ * Classifies a guest utterance during a closing exchange (or anytime for explicit goodbye).
+ * Returns 'continue' when a question or affirmative follow-up is present, even if preceded
+ * by "no thanks" (e.g. "No thanks, but what time is breakfast?").
+ *
+ * @param {string | null | undefined} rawText
+ * @returns {ClosingIntent}
+ */
+export function classifyClosingIntent(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text) return 'ambiguous';
+  const norm = text
+    .toLowerCase()
+    .replace(/[.!।,]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // If the guest asks a question or gives a clear continuation phrase, always continue.
+  const hasQuestionMark = /[?？]/.test(text);
+  const continueRe =
+    /(?:\b(?:yes|yeah|yep|sure|actually|wait|one more|another question|question|room|rooms|price|rate|cost|available|availability|book|booking|restaurant|breakfast|check[\s-]?in|check[\s-]?out|discount|pool|location|address|distance|direction|how|what|when|where|which|who|why|can you|could you|tell me|need|want|also|but)\b|হ্যাঁ|জি\s*(?:আছে|বলুন|আর|একটা)?|আছে|জানতে চাই|বলুন|আরেকটা|আর একটা|আরো|রুম|দাম|কত|কবে|কোথায়|কী|কিভাবে|বুক|বুকিং|রেস্টুরেন্ট|খাবার|লোকেশন|অপেক্ষা|দাঁড়ান)/i;
+
+  if (hasQuestionMark || continueRe.test(norm)) {
+    // Allow explicit "আর কিছু জানার নেই" / "no more questions" / "nothing else"
+    const strictEndOverride =
+      /^(?:না\s+)?(?:আর কিছু জানার নেই|আর কিছু লাগবে না|আর কোনো প্রশ্ন নেই|আর কিছু নেই|না ধন্যবাদ|ধন্যবাদ আর কিছু না|এই পর্যন্তই|no more questions|nothing else|no thank you|no thanks|that'?s all|that is all|all done|goodbye|bye bye|bye)$/i;
+    if (!strictEndOverride.test(norm)) {
+      return 'continue';
+    }
+  }
+
+  const endCallRe =
+    /(?:না\s*,?\s*আর কিছু জানার নেই|আর কিছু জানার নেই|না\s*,?\s*ধন্যবাদ|না ধন্যবাদ|আর কিছু না|আর কিছু লাগবে না|আর কোনো প্রশ্ন নেই|আর কিছু নেই|এই পর্যন্তই|থাক আর লাগবে না|বিদায়|আল্লাহ হাফেজ|খোদা হাফেজ|আসসালামু আলাইকুম.*আল্লাহ হাফেজ|\bthat'?s all\b|\bthat is all\b|\bno[,\s]+thank(?:s| you)\b|\bno thanks\b|\bnothing else\b|\bno more questions?\b|\ball done\b|\bi'?m good\b|\bi am good\b|\bgood\s?bye\b|\bbye\s*bye\b|\bbye\b|\bna\s+dhonnobad\b|\bna\s+ar\s+kichu\s+(?:na|nei|janar nei)\b|\bar\s+kichu\s+(?:na|nei|janar nei|lagbe na)\b|\bei\s+porjontoi\b|\ballah\s+hafez\b|\bkhoda\s+hafez\b)/i;
+
+  if (endCallRe.test(norm)) {
+    return 'end_call';
+  }
+
+  return 'ambiguous';
+}
+
+/**
+ * Detects whether an assistant message is asking the closing question.
+ * @param {string | null | undefined} text
+ * @returns {boolean}
+ */
+export function isClosingQuestionText(text) {
+  const s = String(text || '').toLowerCase();
+  if (!s) return false;
+  return /আর কিছু জানার আছে|আর কোনোভাবে সাহায্য করতে পারি|anything else you'?d like to know|anything else i can help|anything more i can help|anything else needed/.test(
+    s
+  );
+}
+
+/**
+ * Returns the exact required goodbye line for the given language.
+ * @param {'bn' | 'en' | string} lang
+ * @returns {string}
+ */
+export function getGoodbyeMessage(lang) {
+  return lang === 'en' ? GOODBYE_MESSAGE_EN : GOODBYE_MESSAGE_BN;
+}
+
+/**
+ * Returns the exact required closing question for the given language.
+ * @param {'bn' | 'en' | string} lang
+ * @returns {string}
+ */
+export function getClosingQuestion(lang) {
+  return lang === 'en' ? CLOSING_QUESTION_EN : CLOSING_QUESTION_BN;
+}
+
+export class CallClosingMachine {
+  /**
+   * @param {{
+   *   onStateChange?: (state: CallClosingState, prev: CallClosingState, reason?: string) => void;
+   *   onDisconnect?: (reason: string) => void;
+   * }} [opts]
+   */
+  constructor(opts = {}) {
+    this.onStateChange = opts.onStateChange || null;
+    this.onDisconnect = opts.onDisconnect || null;
+    /** @type {CallClosingState} */
+    this.state = 'ACTIVE';
+    this.pendingTools = 0;
+    this.userSpeaking = false;
+    this.goodbyeSent = false;
+    this.disconnectStarted = false;
+    this.lastClosingPromptAt = 0;
+  }
+
+  /** @param {CallClosingState} next @param {string} [reason] */
+  _transition(next, reason = '') {
+    const prev = this.state;
+    if (prev === next) return false;
+    this.state = next;
+    this.onStateChange?.(next, prev, reason);
+    return true;
+  }
+
+  /** Resets the machine cleanly for a brand-new call. */
+  reset() {
+    this.pendingTools = 0;
+    this.userSpeaking = false;
+    this.goodbyeSent = false;
+    this.disconnectStarted = false;
+    this.lastClosingPromptAt = 0;
+    this._transition('ACTIVE', 'new-call');
+  }
+
+  /** Marks that a tool/API request has started (blocks disconnection). */
+  beginToolCall() {
+    this.pendingTools += 1;
+  }
+
+  /** Marks that a tool/API request has finished. */
+  endToolCall() {
+    this.pendingTools = Math.max(0, this.pendingTools - 1);
+  }
+
+  /** @param {boolean} speaking */
+  setUserSpeaking(speaking) {
+    this.userSpeaking = Boolean(speaking);
+  }
+
+  /** @returns {boolean} */
+  canDisconnect() {
+    if (this.disconnectStarted) return false;
+    if (this.pendingTools > 0) return false;
+    if (this.userSpeaking) return false;
+    return this.state === 'GOODBYE_PLAYING';
+  }
+
+  /**
+   * Moves ACTIVE -> CLOSING when the assistant asks if the guest needs anything else.
+   * @param {string} [reason]
+   * @returns {boolean}
+   */
+  enterClosing(reason = 'assistant-asked-closing') {
+    if (this.state !== 'ACTIVE') return false;
+    this.lastClosingPromptAt = Date.now();
+    return this._transition('CLOSING', reason);
+  }
+
+  /**
+   * Cancels closing or goodbye and returns to ACTIVE (e.g., guest interrupts or asks another question).
+   * @param {string} [reason]
+   * @returns {boolean}
+   */
+  cancelClosing(reason = 'guest-continued') {
+    if (this.state === 'DISCONNECTING' || this.state === 'ENDED') return false;
+    if (this.state === 'ACTIVE') return false;
+    this.goodbyeSent = false;
+    return this._transition('ACTIVE', reason);
+  }
+
+  /**
+   * Attempts to begin final goodbye playback. Prevents duplicate goodbyes and blocks
+   * when tools are pending or the guest is actively speaking (unless explicitly invoked
+   * for the guest's own verified closing utterance via opts.allowClosingUtterance).
+   * @param {string} [reason]
+   * @param {{ allowClosingUtterance?: boolean }} [opts]
+   * @returns {boolean}
+   */
+  beginGoodbye(reason = 'explicit-end-intent', opts = {}) {
+    if (this.goodbyeSent) return false;
+    if (this.state === 'GOODBYE_PLAYING' || this.state === 'DISCONNECTING' || this.state === 'ENDED') {
+      return false;
+    }
+    if (this.pendingTools > 0) return false;
+    if (this.userSpeaking && !opts.allowClosingUtterance) return false;
+    this.userSpeaking = false;
+    this.goodbyeSent = true;
+    return this._transition('GOODBYE_PLAYING', reason);
+  }
+
+  /**
+   * Called ONLY when the final goodbye audio has completely finished playing.
+   * Transitions GOODBYE_PLAYING -> DISCONNECTING -> ENDED and invokes onDisconnect once.
+   * @param {string} [reason]
+   * @returns {boolean}
+   */
+  onGoodbyePlaybackEnded(reason = 'goodbye-audio-ended') {
+    if (!this.canDisconnect()) return false;
+    this.disconnectStarted = true;
+    this._transition('DISCONNECTING', reason);
+    try {
+      this.onDisconnect?.(reason);
+    } finally {
+      this._transition('ENDED', reason);
+    }
+    return true;
+  }
+
+  /**
+   * Marks the call as ENDED when disconnected manually by the user or by socket close.
+   * Prevents duplicate onDisconnect callbacks.
+   * @param {string} [reason]
+   */
+  markEnded(reason = 'manual-end') {
+    this.pendingTools = 0;
+    this.userSpeaking = false;
+    this.disconnectStarted = true;
+    this._transition('ENDED', reason);
+  }
+}

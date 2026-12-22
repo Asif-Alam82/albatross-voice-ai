@@ -1,0 +1,348 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {
+  CallClosingMachine,
+  classifyClosingIntent,
+  isClosingQuestionText,
+  getGoodbyeMessage,
+  getClosingQuestion,
+  CLOSING_QUESTION_BN,
+  CLOSING_QUESTION_EN,
+  GOODBYE_MESSAGE_BN,
+  GOODBYE_MESSAGE_EN
+} from '../docs/voice/callClosing.js';
+
+test('1. Guest asks a question -> AI answers -> asks if anything else is needed (BN & EN)', () => {
+  const transitions = [];
+  const cc = new CallClosingMachine({
+    onStateChange: (next) => transitions.push(next)
+  });
+
+  assert.equal(cc.state, 'ACTIVE');
+  assert.equal(isClosingQuestionText(CLOSING_QUESTION_BN), true);
+  assert.equal(isClosingQuestionText(CLOSING_QUESTION_EN), true);
+  assert.equal(isClosingQuestionText('Our Deluxe room is 2500 BDT per night.'), false);
+
+  assert.equal(cc.enterClosing('assistant-asked-closing'), true);
+  assert.equal(cc.state, 'CLOSING');
+  assert.deepEqual(transitions, ['CLOSING']);
+});
+
+test('2. Guest says no (Bengali) -> goodbye -> automatic disconnect only after audio ends', () => {
+  const transitions = [];
+  let disconnects = 0;
+  const cc = new CallClosingMachine({
+    onStateChange: (next) => transitions.push(next),
+    onDisconnect: () => { disconnects += 1; }
+  });
+
+  assert.equal(classifyClosingIntent('না, আর কিছু জানার নেই।'), 'end_call');
+  assert.equal(classifyClosingIntent('না ধন্যবাদ।'), 'end_call');
+  assert.equal(classifyClosingIntent('এই পর্যন্তই।'), 'end_call');
+
+  cc.enterClosing();
+  assert.equal(cc.beginGoodbye('no-more-questions'), true);
+  assert.equal(cc.state, 'GOODBYE_PLAYING');
+  // Must NOT disconnect while goodbye audio is still playing
+  assert.equal(disconnects, 0);
+
+  // Exact audio playback completion event triggers disconnect once
+  assert.equal(cc.onGoodbyePlaybackEnded('goodbye-audio-ended'), true);
+  assert.equal(disconnects, 1);
+  assert.equal(cc.state, 'ENDED');
+  assert.deepEqual(transitions, ['CLOSING', 'GOODBYE_PLAYING', 'DISCONNECTING', 'ENDED']);
+
+  // Duplicate disconnect event must be ignored
+  assert.equal(cc.onGoodbyePlaybackEnded('duplicate'), false);
+  assert.equal(disconnects, 1);
+});
+
+test('3. Guest says yes or asks another question -> conversation continues', () => {
+  const cc = new CallClosingMachine();
+  cc.enterClosing();
+  assert.equal(cc.state, 'CLOSING');
+
+  assert.equal(classifyClosingIntent('হ্যাঁ, আরেকটা প্রশ্ন আছে'), 'continue');
+  assert.equal(classifyClosingIntent('Yes, what time is breakfast?'), 'continue');
+  assert.equal(classifyClosingIntent('No thanks, but do you have a pool?'), 'continue');
+
+  assert.equal(cc.cancelClosing('guest-asked-followup'), true);
+  assert.equal(cc.state, 'ACTIVE');
+});
+
+test('4. Guest says goodbye in English -> exact English goodbye & disconnect', () => {
+  let disconnects = 0;
+  const cc = new CallClosingMachine({ onDisconnect: () => { disconnects += 1; } });
+
+  assert.equal(classifyClosingIntent("That's all."), 'end_call');
+  assert.equal(classifyClosingIntent('No, thank you.'), 'end_call');
+  assert.equal(classifyClosingIntent('Goodbye.'), 'end_call');
+  assert.equal(
+    getGoodbyeMessage('en'),
+    'Thank you for contacting Albatross Resort. We appreciate your time. Have a wonderful day. Goodbye!'
+  );
+  assert.equal(
+    getClosingQuestion('en'),
+    "Sir, is there anything else you'd like to know? Is there anything more I can help you with?"
+  );
+
+  assert.equal(cc.beginGoodbye('guest_said_goodbye'), true);
+  assert.equal(cc.state, 'GOODBYE_PLAYING');
+  assert.equal(disconnects, 0);
+  assert.equal(cc.onGoodbyePlaybackEnded(), true);
+  assert.equal(disconnects, 1);
+  assert.equal(cc.state, 'ENDED');
+});
+
+test('5. Guest remains silent or ambiguous -> no immediate disconnect', () => {
+  let disconnects = 0;
+  const cc = new CallClosingMachine({ onDisconnect: () => { disconnects += 1; } });
+  cc.enterClosing();
+
+  assert.equal(classifyClosingIntent(''), 'ambiguous');
+  assert.equal(classifyClosingIntent('   '), 'ambiguous');
+  assert.equal(classifyClosingIntent('hmm'), 'ambiguous');
+  assert.equal(classifyClosingIntent('আচ্ছা'), 'ambiguous');
+  assert.equal(classifyClosingIntent('okay'), 'ambiguous');
+
+  assert.equal(cc.canDisconnect(), false);
+  assert.equal(cc.onGoodbyePlaybackEnded('silence'), false);
+  assert.equal(disconnects, 0);
+  assert.equal(cc.state, 'CLOSING');
+});
+
+test('6. Guest interrupts goodbye -> disconnect cancelled cleanly', () => {
+  let disconnects = 0;
+  const cc = new CallClosingMachine({ onDisconnect: () => { disconnects += 1; } });
+  cc.enterClosing();
+  assert.equal(cc.beginGoodbye('explicit-end'), true);
+  assert.equal(cc.state, 'GOODBYE_PLAYING');
+
+  // Guest interrupts while goodbye is playing
+  assert.equal(cc.cancelClosing('guest-interrupted'), true);
+  assert.equal(cc.state, 'ACTIVE');
+  assert.equal(cc.onGoodbyePlaybackEnded('stale-audio-end'), false);
+  assert.equal(disconnects, 0);
+
+  // Later, a genuine goodbye still works (goodbyeSent was reset on cancel)
+  assert.equal(cc.beginGoodbye('second-genuine-goodbye'), true);
+  assert.equal(cc.onGoodbyePlaybackEnded(), true);
+  assert.equal(disconnects, 1);
+});
+
+test('7. New call can start cleanly after previous call ends', () => {
+  let disconnects = 0;
+  const cc = new CallClosingMachine({ onDisconnect: () => { disconnects += 1; } });
+
+  cc.beginGoodbye();
+  cc.onGoodbyePlaybackEnded();
+  assert.equal(cc.state, 'ENDED');
+  assert.equal(disconnects, 1);
+
+  // Start a completely new call
+  cc.reset();
+  assert.equal(cc.state, 'ACTIVE');
+  assert.equal(cc.goodbyeSent, false);
+  assert.equal(cc.disconnectStarted, false);
+  assert.equal(cc.pendingTools, 0);
+  assert.equal(cc.userSpeaking, false);
+
+  cc.enterClosing();
+  assert.equal(cc.beginGoodbye(), true);
+  assert.equal(cc.onGoodbyePlaybackEnded(), true);
+  assert.equal(disconnects, 2);
+});
+
+test('8. Safety guards: never disconnect while tool/API pending or guest speaking; block duplicate goodbye', () => {
+  let disconnects = 0;
+  const cc = new CallClosingMachine({ onDisconnect: () => { disconnects += 1; } });
+
+  // Pending tool blocks goodbye & disconnect
+  cc.beginToolCall();
+  assert.equal(cc.beginGoodbye('during-tool'), false);
+  assert.equal(cc.canDisconnect(), false);
+  cc.endToolCall();
+
+  // Guest speaking blocks goodbye & disconnect
+  cc.setUserSpeaking(true);
+  assert.equal(cc.beginGoodbye('while-speaking'), false);
+  cc.setUserSpeaking(false);
+
+  // Duplicate goodbye blocked
+  assert.equal(cc.beginGoodbye('first-goodbye'), true);
+  assert.equal(cc.beginGoodbye('duplicate-goodbye'), false);
+
+  // Tool starts while goodbye is playing -> disconnect blocked until done
+  cc.beginToolCall();
+  assert.equal(cc.onGoodbyePlaybackEnded('premature'), false);
+  assert.equal(disconnects, 0);
+  cc.endToolCall();
+
+  assert.equal(cc.onGoodbyePlaybackEnded('safe-now'), true);
+  assert.equal(disconnects, 1);
+});
+
+test('9. Exact BN/EN prompts and end_call tool declaration are wired in backend and frontend', () => {
+  const promptSrc = fs.readFileSync('api/_shared/systemPrompt.js', 'utf8');
+  const tokenSrc = fs.readFileSync('api/live-token.js', 'utf8');
+  const htmlSrc = fs.readFileSync('docs/index.html', 'utf8');
+
+  assert.ok(promptSrc.includes(CLOSING_QUESTION_BN));
+  assert.ok(promptSrc.includes(CLOSING_QUESTION_EN));
+  assert.ok(promptSrc.includes(GOODBYE_MESSAGE_BN));
+  assert.ok(promptSrc.includes(GOODBYE_MESSAGE_EN));
+  assert.ok(promptSrc.includes('end_call'));
+
+  assert.ok(tokenSrc.includes("name: 'end_call'"));
+
+  assert.ok(htmlSrc.includes('CallClosingMachine'));
+  assert.ok(htmlSrc.includes("fc.name === 'end_call'"));
+  assert.ok(htmlSrc.includes('onGoodbyePlaybackEnded'));
+  assert.ok(htmlSrc.includes('cancelClosing'));
+  assert.ok(htmlSrc.includes('allowClosingUtterance: true'));
+  assert.ok(htmlSrc.includes("closingIntent !== 'end_call'"));
+  assert.ok(htmlSrc.includes("'empty_transcript'"));
+  assert.ok(htmlSrc.includes("'ambiguous_intent'"));
+});
+
+test('10. Regression: "No, thank you. Goodbye." with userSpeaking=true still initiates end_call and disconnects after audio ends', () => {
+  let disconnects = 0;
+  const cc = new CallClosingMachine({ onDisconnect: () => { disconnects += 1; } });
+
+  // Guest closing utterance arrives via inputTranscription -> userSpeaking becomes true
+  const utterance = 'No, thank you. Goodbye.';
+  cc.setUserSpeaking(true);
+  assert.equal(classifyClosingIntent(utterance), 'end_call');
+
+  // Gemini Live fires end_call BEFORE turnComplete arrives
+  assert.equal(cc.beginGoodbye('end_call-tool', { allowClosingUtterance: true }), true);
+  assert.equal(cc.state, 'GOODBYE_PLAYING');
+  assert.equal(cc.userSpeaking, false);
+  assert.equal(disconnects, 0);
+
+  // Audio playback finishes -> automatic disconnect fires once
+  assert.equal(cc.onGoodbyePlaybackEnded('goodbye-audio-ended'), true);
+  assert.equal(disconnects, 1);
+  assert.equal(cc.state, 'ENDED');
+});
+
+test('11. Regression: accidental end_call on ordinary guest question is rejected by classifyClosingIntent', () => {
+  const cc = new CallClosingMachine();
+  const question = 'What is the room price for Deluxe Couple?';
+  assert.equal(classifyClosingIntent(question), 'continue');
+
+  // Mirror client-side end_call guard in docs/index.html
+  const rejected = classifyClosingIntent(question) === 'continue';
+  assert.equal(rejected, true);
+  assert.equal(cc.state, 'ACTIVE');
+  assert.equal(cc.canDisconnect(), false);
+});
+
+test('12. Regression: guest speaking while availability API is pending keeps call active', () => {
+  let disconnects = 0;
+  const cc = new CallClosingMachine({ onDisconnect: () => { disconnects += 1; } });
+
+  cc.beginToolCall(); // availability API in flight
+  cc.setUserSpeaking(true);
+  assert.equal(cc.beginGoodbye('end_call-during-api', { allowClosingUtterance: true }), false);
+  assert.equal(cc.canDisconnect(), false);
+  assert.equal(cc.state, 'ACTIVE');
+  assert.equal(disconnects, 0);
+
+  cc.endToolCall();
+  cc.setUserSpeaking(false);
+  assert.equal(cc.state, 'ACTIVE');
+});
+
+test('13. Regression: goodbye audio finishes before turnComplete -> disconnect waits until BOTH complete', () => {
+  let disconnects = 0;
+  let liveSourcesCount = 1;
+  let liveGoodbyeTurnComplete = false;
+  const cc = new CallClosingMachine({ onDisconnect: () => { disconnects += 1; } });
+
+  cc.beginGoodbye('end_call-tool', { allowClosingUtterance: true });
+  // Audio finishes first (src.onended) while turnComplete is still false
+  liveSourcesCount = 0;
+  if (!liveSourcesCount && liveGoodbyeTurnComplete) cc.onGoodbyePlaybackEnded();
+  assert.equal(disconnects, 0);
+  assert.equal(cc.state, 'GOODBYE_PLAYING');
+
+  // Now turnComplete arrives -> both conditions met -> disconnect fires once
+  liveGoodbyeTurnComplete = true;
+  if (!liveSourcesCount && liveGoodbyeTurnComplete) cc.onGoodbyePlaybackEnded();
+  assert.equal(disconnects, 1);
+  assert.equal(cc.state, 'ENDED');
+});
+
+test('14. Regression: turnComplete arrives before goodbye audio finishes -> disconnect waits for final src.onended', () => {
+  let disconnects = 0;
+  let liveSourcesCount = 2;
+  let liveGoodbyeTurnComplete = false;
+  const cc = new CallClosingMachine({ onDisconnect: () => { disconnects += 1; } });
+
+  cc.beginGoodbye('end_call-tool', { allowClosingUtterance: true });
+  // turnComplete arrives while 2 audio chunks are still playing
+  liveGoodbyeTurnComplete = true;
+  if (!liveSourcesCount && liveGoodbyeTurnComplete) cc.onGoodbyePlaybackEnded();
+  assert.equal(disconnects, 0);
+  assert.equal(cc.state, 'GOODBYE_PLAYING');
+
+  // First chunk ends (1 still playing)
+  liveSourcesCount = 1;
+  if (!liveSourcesCount && liveGoodbyeTurnComplete) cc.onGoodbyePlaybackEnded();
+  assert.equal(disconnects, 0);
+
+  // Final chunk ends -> disconnect fires once
+  liveSourcesCount = 0;
+  if (!liveSourcesCount && liveGoodbyeTurnComplete) cc.onGoodbyePlaybackEnded();
+  assert.equal(disconnects, 1);
+  assert.equal(cc.state, 'ENDED');
+});
+
+test('15. Regression: guest speaking during GOODBYE_PLAYING blocks disconnect until cancelled or resolved', () => {
+  let disconnects = 0;
+  const cc = new CallClosingMachine({ onDisconnect: () => { disconnects += 1; } });
+
+  cc.beginGoodbye('end_call-tool', { allowClosingUtterance: true });
+  // Guest speaks while goodbye is playing (genuine barge-in)
+  cc.setUserSpeaking(true);
+  assert.equal(cc.canDisconnect(), false);
+  assert.equal(cc.onGoodbyePlaybackEnded('blocked-by-barge-in'), false);
+  assert.equal(disconnects, 0);
+
+  // Interruption cancels closing cleanly
+  assert.equal(cc.cancelClosing('guest-interrupted'), true);
+  assert.equal(cc.state, 'ACTIVE');
+});
+
+test('16. Regression: duplicate end_call calls produce only one goodbye and one disconnect', () => {
+  let disconnects = 0;
+  const cc = new CallClosingMachine({ onDisconnect: () => { disconnects += 1; } });
+
+  assert.equal(cc.beginGoodbye('first', { allowClosingUtterance: true }), true);
+  assert.equal(cc.beginGoodbye('second', { allowClosingUtterance: true }), false);
+  assert.equal(cc.onGoodbyePlaybackEnded('first-end'), true);
+  assert.equal(cc.onGoodbyePlaybackEnded('second-end'), false);
+  assert.equal(disconnects, 1);
+});
+
+test('17. Regression: empty and ambiguous transcripts strictly reject end_call without goodbye or disconnect', () => {
+  const cc = new CallClosingMachine();
+  const shouldAllowEndCall = (raw) => {
+    const t = String(raw || '').trim();
+    if (!t) return false;
+    return classifyClosingIntent(t) === 'end_call';
+  };
+
+  assert.equal(shouldAllowEndCall(''), false);
+  assert.equal(shouldAllowEndCall('   '), false);
+  assert.equal(shouldAllowEndCall('hmm'), false);
+  assert.equal(shouldAllowEndCall('okay'), false);
+  assert.equal(shouldAllowEndCall('আচ্ছা'), false);
+  assert.equal(shouldAllowEndCall('What is the price?'), false);
+  assert.equal(shouldAllowEndCall('No, thank you. Goodbye.'), true);
+  assert.equal(shouldAllowEndCall('না, আর কিছু জানার নেই।'), true);
+  assert.equal(cc.state, 'ACTIVE');
+  assert.equal(cc.canDisconnect(), false);
+});

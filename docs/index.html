@@ -2429,6 +2429,25 @@
         let liveInBuf = '';
         let liveOutBuf = '';
         let liveLoudFrames = 0;
+        let liveGoodbyeTurnComplete = false;
+        let liveClosing = null;
+        function ensureCallClosing() {
+          if (!liveClosing && window.albatrossVoiceEngine?.CallClosingMachine) {
+            liveClosing = new window.albatrossVoiceEngine.CallClosingMachine({
+              onStateChange: (state, prev, reason) => {
+                window.albatrossDiagnostics?.log('VOICE_STATE_CHANGED', 'live', null, {
+                  from: prev,
+                  to: state,
+                  detail: reason || 'call-closing'
+                });
+              },
+              onDisconnect: () => {
+                endCall();
+              }
+            });
+          }
+          return liveClosing;
+        }
 
         fetch(`${LIVE_TOKEN_URL}?health=1`, { cache: 'no-store' })
           .then(r => (r.ok ? r.json() : null))
@@ -2511,6 +2530,11 @@
             liveSources = liveSources.filter(s => s !== src);
             if (!liveSources.length && liveActive) {
               liveSpeaking = false;
+              const cc = ensureCallClosing();
+              if (cc && cc.state === 'GOODBYE_PLAYING' && liveGoodbyeTurnComplete) {
+                cc.onGoodbyePlaybackEnded('goodbye-audio-ended');
+                return;
+              }
               setState('listening', lastLang === 'bn' ? applyTitle('শুনছি… বলুন স্যার') : applyTitle('Listening… go ahead, sir'));
             }
           };
@@ -2571,6 +2595,9 @@
           const responses = [];
           for (const fc of calls) {
             const args = fc.args || {};
+            const _ccTool = ensureCallClosing();
+            const _isEndCall = fc.name === 'end_call';
+            if (_ccTool && !_isEndCall) _ccTool.beginToolCall();
             let result = {};
             try {
               if (fc.name === 'check_room_availability' || fc.name === 'check_availability') {
@@ -2710,9 +2737,51 @@
                     };
                   }
                 }
+              } else if (fc.name === 'end_call') {
+                const cc = ensureCallClosing();
+                const lastGuestText = liveInBuf.trim();
+                const intentCheck = window.albatrossVoiceEngine?.classifyClosingIntent;
+                const closingIntent = !lastGuestText
+                  ? 'empty'
+                  : (intentCheck ? intentCheck(lastGuestText) : 'ambiguous');
+                if (closingIntent !== 'end_call') {
+                  result = {
+                    ok: false,
+                    reason: closingIntent === 'continue'
+                      ? 'guest_has_question'
+                      : (closingIntent === 'empty' ? 'empty_transcript' : 'ambiguous_intent'),
+                    message: closingIntent === 'continue'
+                      ? 'The guest is asking a question or continuing the conversation. Do NOT say goodbye or disconnect; answer their question naturally.'
+                      : 'The guest has not explicitly confirmed they want to end the call. Politely ask if there is anything else they need instead of saying goodbye or disconnecting.'
+                  };
+                } else {
+                  const lang = args.language === 'en' ? 'en' : (lastLang === 'en' ? 'en' : 'bn');
+                  const goodbyeText = window.albatrossVoiceEngine?.getGoodbyeMessage
+                    ? window.albatrossVoiceEngine.getGoodbyeMessage(lang)
+                    : (lang === 'en'
+                      ? 'Thank you for contacting Albatross Resort. We appreciate your time. Have a wonderful day. Goodbye!'
+                      : 'ধন্যবাদ স্যার। Albatross Resort-এর সঙ্গে যোগাযোগ করার জন্য আপনাকে আন্তরিক ধন্যবাদ। আপনার দিনটি সুন্দর কাটুক। আল্লাহ হাফেজ।');
+                  if (cc && !cc.beginGoodbye(args.reason || 'end_call-tool', { allowClosingUtterance: true })) {
+                    result = {
+                      ok: false,
+                      reason: cc.pendingTools > 0 ? 'tool_pending' : (cc.userSpeaking ? 'guest_speaking' : 'already_closing'),
+                      message: 'Do NOT disconnect yet or repeat goodbye.'
+                    };
+                  } else {
+                    liveGoodbyeTurnComplete = false;
+                    result = {
+                      ok: true,
+                      state: 'GOODBYE_PLAYING',
+                      sayExactGoodbye: goodbyeText,
+                      instruction: 'Speak sayExactGoodbye once, warmly and clearly. Do not ask any more questions.'
+                    };
+                  }
+                }
               }
             } catch (err) {
               result = { error: String(err.message || err) };
+            } finally {
+              if (_ccTool && !_isEndCall) _ccTool.endToolCall();
             }
             responses.push({ id: fc.id, name: fc.name, response: result });
           }
@@ -2723,6 +2792,8 @@
 
         function stopGeminiLiveCall() {
           liveActive = false;
+          liveGoodbyeTurnComplete = false;
+          if (liveClosing) liveClosing.markEnded('live-stopped');
           stopAllLiveAudio();
           liveInBuf = '';
           liveOutBuf = '';
@@ -2753,6 +2824,9 @@
         async function startGeminiLiveCall() {
           callActive = true;
           liveActive = true;
+          liveGoodbyeTurnComplete = false;
+          const cc = ensureCallClosing();
+          if (cc) cc.reset();
           startBtn.classList.add('active');
           startBtn.textContent = 'End Voice Call';
           setState('listening', 'Connecting real-time human voice…');
@@ -2889,6 +2963,11 @@
             if (sc.interrupted) {
               bargeInCount++;
               perfReport('interrupted');
+              const ccInt = ensureCallClosing();
+              if (ccInt && (ccInt.state === 'CLOSING' || ccInt.state === 'GOODBYE_PLAYING')) {
+                ccInt.cancelClosing('guest-interrupted');
+                liveGoodbyeTurnComplete = false;
+              }
               stopAllLiveAudio();
               flushLiveTranscripts();
               setState('listening', lastLang === 'bn' ? applyTitle('জি স্যার, শুনছি…') : applyTitle('Yes sir, I\'m listening…'));
@@ -2897,13 +2976,28 @@
 
             if (sc.inputTranscription && sc.inputTranscription.text) {
               liveInBuf += sc.inputTranscription.text;
+              const ccIn = ensureCallClosing();
+              if (ccIn) {
+                ccIn.setUserSpeaking(true);
+                const intentCheck = window.albatrossVoiceEngine?.classifyClosingIntent;
+                if (intentCheck && (ccIn.state === 'CLOSING' || ccIn.state === 'GOODBYE_PLAYING')) {
+                  if (intentCheck(liveInBuf) === 'continue') {
+                    ccIn.cancelClosing('guest-continued');
+                    liveGoodbyeTurnComplete = false;
+                  }
+                }
+              }
             }
             if (sc.outputTranscription && sc.outputTranscription.text) {
               liveOutBuf += sc.outputTranscription.text;
+              const ccOut = ensureCallClosing();
+              if (ccOut && ccOut.state !== 'GOODBYE_PLAYING') ccOut.setUserSpeaking(false);
             }
 
             const parts = sc.modelTurn && sc.modelTurn.parts;
             if (parts) {
+              const ccMt = ensureCallClosing();
+              if (ccMt && ccMt.state !== 'GOODBYE_PLAYING') ccMt.setUserSpeaking(false);
               for (const part of parts) {
                 if (part.inlineData && part.inlineData.data && String(part.inlineData.mimeType || '').startsWith('audio/pcm')) {
                   perfMark('firstAudioChunk');
@@ -2915,7 +3009,27 @@
             if (sc.turnComplete) {
               perfMark('fullComplete');
               perfReport();
+              const turnUserText = liveInBuf.trim();
+              const turnOutText = liveOutBuf.trim();
               flushLiveTranscripts();
+              const ccEnd = ensureCallClosing();
+              if (ccEnd) {
+                ccEnd.setUserSpeaking(false);
+                if (turnUserText && ccEnd.state === 'CLOSING' && window.albatrossVoiceEngine?.classifyClosingIntent?.(turnUserText) === 'continue') {
+                  ccEnd.cancelClosing('guest-asked-followup');
+                }
+                if (turnOutText && ccEnd.state === 'ACTIVE' && window.albatrossVoiceEngine?.isClosingQuestionText?.(turnOutText)) {
+                  ccEnd.enterClosing('assistant-asked-closing');
+                }
+                if (ccEnd.state === 'GOODBYE_PLAYING') {
+                  liveGoodbyeTurnComplete = true;
+                  if (!liveSources.length && liveActive) {
+                    liveSpeaking = false;
+                    ccEnd.onGoodbyePlaybackEnded('goodbye-audio-ended');
+                    return;
+                  }
+                }
+              }
               if (!liveSources.length && liveActive) {
                 liveSpeaking = false;
                 setState('listening', lastLang === 'bn' ? applyTitle('শুনছি… বলুন স্যার') : applyTitle('Listening… go ahead, sir'));
@@ -3017,7 +3131,13 @@
         }
 
         function endCall() {
+          if (!callActive && !liveActive && !window.albatrossVoiceEngine?.isActive?.()) return;
           if (liveActive) stopGeminiLiveCall();
+          if (window.albatrossVoiceEngine?.isActive?.()) {
+            window.albatrossVoiceEngine.stopDeepgramMode('user-ended');
+          }
+          if (liveClosing) liveClosing.markEnded('call-ended');
+          liveGoodbyeTurnComplete = false;
           callActive = false;
           isProcessingSpeech = false;
           bargeInActive = false;
@@ -3179,7 +3299,11 @@
         AudioPlaybackManager,
         GeminiService,
         ConversationController,
-        attachMicToDeepgram
+        attachMicToDeepgram,
+        CallClosingMachine,
+        classifyClosingIntent,
+        isClosingQuestionText,
+        getGoodbyeMessage
       } from './voice/index.js';
 
       const orb = document.getElementById('orb');
@@ -3316,6 +3440,10 @@
         controller,
         startDeepgramMode,
         stopDeepgramMode,
+        CallClosingMachine,
+        classifyClosingIntent,
+        isClosingQuestionText,
+        getGoodbyeMessage,
         isActive: () => controller.sessionActive
       };
     </script>

@@ -10,3 +10,14 @@ export { AudioPlaybackManager } from './audioPlayer.js';
 export { GeminiService } from './geminiService.js';
 export { ConversationController } from './controller.js';
 export { float32ToPcm16k, computeRms, attachMicToDeepgram } from './pcmProcessor.js';
+export {
+  CallClosingMachine,
+  classifyClosingIntent,
+  isClosingQuestionText,
+  getGoodbyeMessage,
+  getClosingQuestion,
+  CLOSING_QUESTION_BN,
+  CLOSING_QUESTION_EN,
+  GOODBYE_MESSAGE_BN,
+  GOODBYE_MESSAGE_EN
+} from './callClosing.js';

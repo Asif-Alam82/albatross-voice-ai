@@ -74,6 +74,18 @@ const TOOL_DECLARATIONS = [
       },
       required: ['guestName', 'phone']
     }
+  },
+  {
+    name: 'end_call',
+    description: 'Initiate graceful automatic call disconnection ONLY after the guest explicitly confirms they have no more questions or says goodbye. After calling this tool, speak the exact final goodbye message once; the client waits until goodbye audio finishes playing before disconnecting.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        language: { type: 'STRING', description: 'Conversation language for goodbye: bn or en.' },
+        reason: { type: 'STRING', description: 'Short reason such as guest_said_goodbye or no_further_questions.' }
+      },
+      required: ['language']
+    }
   }
 ];
 
