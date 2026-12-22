@@ -2444,6 +2444,28 @@
               },
               onDisconnect: () => {
                 endCall();
+              },
+              onClosingSilenceTimeout: (reason) => {
+                if (!liveActive) return;
+                const cc = ensureCallClosing();
+                if (!cc || !cc.beginGoodbye(reason)) return;
+                liveGoodbyeTurnComplete = false;
+                const lang = lastLang === 'en' ? 'en' : 'bn';
+                const goodbyeText = window.albatrossVoiceEngine?.getGoodbyeMessage
+                  ? window.albatrossVoiceEngine.getGoodbyeMessage(lang)
+                  : (lang === 'en'
+                    ? 'Thank you for contacting Albatross Resort. We appreciate your time. Have a wonderful day. Goodbye!'
+                    : 'ধন্যবাদ স্যার। Albatross Resort-এর সঙ্গে যোগাযোগ করার জন্য আপনাকে আন্তরিক ধন্যবাদ। আপনার দিনটি সুন্দর কাটুক। আল্লাহ হাফেজ।');
+                setState('speaking', lang === 'bn' ? 'বিদায়… কল শেষ হচ্ছে' : 'Goodbye… ending call');
+                if (liveWs && liveWs.readyState === 1) {
+                  liveWs.send(JSON.stringify({
+                    realtimeInput: {
+                      text: `The guest has been silent for 1 minute after you asked if they need anything else. Say this exact final goodbye once and nothing else: "${goodbyeText}"`
+                    }
+                  }));
+                } else {
+                  cc.onGoodbyePlaybackEnded('closing-silence-no-ws');
+                }
               }
             });
           }
@@ -2536,6 +2558,9 @@
                 cc.onGoodbyePlaybackEnded('goodbye-audio-ended');
                 return;
               }
+              if (cc && cc.state === 'CLOSING') {
+                cc.startClosingSilenceTimer();
+              }
               setState('listening', lastLang === 'bn' ? applyTitle('শুনছি… বলুন স্যার') : applyTitle('Listening… go ahead, sir'));
             }
           };
@@ -2559,6 +2584,11 @@
 
         function sendLiveText(text) {
           if (!liveWs || liveWs.readyState !== 1 || !text.trim()) return false;
+          const ccTxt = ensureCallClosing();
+          if (ccTxt && (ccTxt.state === 'CLOSING' || ccTxt.state === 'GOODBYE_PLAYING')) {
+            ccTxt.cancelClosing('guest-sent-text');
+            liveGoodbyeTurnComplete = false;
+          }
           stopAllLiveAudio();
           addMsg('user', text.trim(), detectLang(text));
           liveWs.send(JSON.stringify({ realtimeInput: { text: text.trim() } }));
@@ -3067,6 +3097,9 @@
               }
               if (!liveSources.length && liveActive) {
                 liveSpeaking = false;
+                if (ccEnd && ccEnd.state === 'CLOSING') {
+                  ccEnd.startClosingSilenceTimer();
+                }
                 setState('listening', lastLang === 'bn' ? applyTitle('শুনছি… বলুন স্যার') : applyTitle('Listening… go ahead, sir'));
               }
             }
@@ -3340,7 +3373,7 @@
         isClosingQuestionText,
         isGoodbyeMessageText,
         getGoodbyeMessage
-      } from './voice/index.js?v=closing2';
+      } from './voice/index.js?v=closing3';
 
       const orb = document.getElementById('orb');
       const liveStatus = document.getElementById('live-status');

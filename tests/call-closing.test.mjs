@@ -11,7 +11,8 @@ import {
   CLOSING_QUESTION_BN,
   CLOSING_QUESTION_EN,
   GOODBYE_MESSAGE_BN,
-  GOODBYE_MESSAGE_EN
+  GOODBYE_MESSAGE_EN,
+  CLOSING_SILENCE_TIMEOUT_MS
 } from '../docs/voice/callClosing.js';
 
 test('1. Guest asks a question -> AI answers -> asks if anything else is needed (BN & EN)', () => {
@@ -467,4 +468,65 @@ test('21. Regression: real live transcript "না, ঠিক আছে।" + ex
   assert.equal(cc.onGoodbyePlaybackEnded('goodbye-audio-ended'), true);
   assert.equal(disconnects, 1);
   assert.equal(cc.state, 'ENDED');
+});
+
+test('22. Closing silence timeout defaults to 60s and fires when guest stays silent in CLOSING', async () => {
+  assert.equal(CLOSING_SILENCE_TIMEOUT_MS, 60_000);
+  let timedOut = 0;
+  const cc = new CallClosingMachine({
+    closingTimeoutMs: 25,
+    onClosingSilenceTimeout: () => { timedOut += 1; }
+  });
+
+  // Must NOT arm while in ACTIVE state
+  assert.equal(cc.startClosingSilenceTimer(), false);
+  await new Promise((r) => setTimeout(r, 40));
+  assert.equal(timedOut, 0);
+
+  // Arms in CLOSING state and fires after timeout
+  cc.enterClosing('assistant-asked-closing');
+  assert.equal(cc.startClosingSilenceTimer(), true);
+  await new Promise((r) => setTimeout(r, 45));
+  assert.equal(timedOut, 1);
+});
+
+test('23. Closing silence timeout cancels immediately on guest speech, tool call, cancelClosing, or end', async () => {
+  let timedOut = 0;
+  const cc = new CallClosingMachine({
+    closingTimeoutMs: 25,
+    onClosingSilenceTimeout: () => { timedOut += 1; }
+  });
+
+  // Guest speaks -> cancels timer
+  cc.enterClosing();
+  assert.equal(cc.startClosingSilenceTimer(), true);
+  cc.setUserSpeaking(true);
+  await new Promise((r) => setTimeout(r, 45));
+  assert.equal(timedOut, 0);
+  cc.setUserSpeaking(false);
+
+  // Tool call starts -> cancels timer
+  assert.equal(cc.startClosingSilenceTimer(), true);
+  cc.beginToolCall();
+  await new Promise((r) => setTimeout(r, 45));
+  assert.equal(timedOut, 0);
+  cc.endToolCall();
+
+  // Guest continues -> cancelClosing cancels timer
+  assert.equal(cc.startClosingSilenceTimer(), true);
+  cc.cancelClosing('guest-continued');
+  await new Promise((r) => setTimeout(r, 45));
+  assert.equal(timedOut, 0);
+
+  // Reset / end cancels timer
+  cc.enterClosing();
+  assert.equal(cc.startClosingSilenceTimer(), true);
+  cc.markEnded('manual-end');
+  await new Promise((r) => setTimeout(r, 45));
+  assert.equal(timedOut, 0);
+
+  // Verify index.html wires the timer
+  const htmlSrc = fs.readFileSync('docs/index.html', 'utf8');
+  assert.ok(htmlSrc.includes('onClosingSilenceTimeout'));
+  assert.ok(htmlSrc.includes('startClosingSilenceTimer'));
 });

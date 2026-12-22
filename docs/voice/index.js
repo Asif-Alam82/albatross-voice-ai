@@ -20,5 +20,6 @@ export {
   CLOSING_QUESTION_BN,
   CLOSING_QUESTION_EN,
   GOODBYE_MESSAGE_BN,
-  GOODBYE_MESSAGE_EN
-} from './callClosing.js?v=closing2';
+  GOODBYE_MESSAGE_EN,
+  CLOSING_SILENCE_TIMEOUT_MS
+} from './callClosing.js?v=closing3';

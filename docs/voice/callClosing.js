@@ -123,16 +123,24 @@ export function getClosingQuestion(lang) {
   return lang === 'en' ? CLOSING_QUESTION_EN : CLOSING_QUESTION_BN;
 }
 
+export const CLOSING_SILENCE_TIMEOUT_MS = 60_000;
+
 export class CallClosingMachine {
   /**
    * @param {{
    *   onStateChange?: (state: CallClosingState, prev: CallClosingState, reason?: string) => void;
    *   onDisconnect?: (reason: string) => void;
+   *   onClosingSilenceTimeout?: (reason: string) => void;
+   *   closingTimeoutMs?: number;
    * }} [opts]
    */
   constructor(opts = {}) {
     this.onStateChange = opts.onStateChange || null;
     this.onDisconnect = opts.onDisconnect || null;
+    this.onClosingSilenceTimeout = opts.onClosingSilenceTimeout || null;
+    this.closingTimeoutMs = Number.isFinite(opts.closingTimeoutMs)
+      ? Math.max(0, Number(opts.closingTimeoutMs))
+      : CLOSING_SILENCE_TIMEOUT_MS;
     /** @type {CallClosingState} */
     this.state = 'ACTIVE';
     this.pendingTools = 0;
@@ -140,6 +148,8 @@ export class CallClosingMachine {
     this.goodbyeSent = false;
     this.disconnectStarted = false;
     this.lastClosingPromptAt = 0;
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    this._closingTimer = null;
   }
 
   /** @param {CallClosingState} next @param {string} [reason] */
@@ -151,8 +161,42 @@ export class CallClosingMachine {
     return true;
   }
 
+  /** Cancels any armed closing silence auto-disconnect timer. */
+  clearClosingSilenceTimer() {
+    if (this._closingTimer !== null) {
+      clearTimeout(this._closingTimer);
+      this._closingTimer = null;
+    }
+  }
+
+  /**
+   * Arms the 1-minute silence timer while in CLOSING state.
+   * Should be called only after the AI's closing question audio has finished playing.
+   * @returns {boolean}
+   */
+  startClosingSilenceTimer() {
+    this.clearClosingSilenceTimer();
+    if (this.state !== 'CLOSING') return false;
+    if (this.pendingTools > 0 || this.userSpeaking || this.disconnectStarted) return false;
+    if (!this.onClosingSilenceTimeout) return false;
+    this._closingTimer = setTimeout(() => {
+      this._closingTimer = null;
+      if (
+        this.state !== 'CLOSING' ||
+        this.pendingTools > 0 ||
+        this.userSpeaking ||
+        this.disconnectStarted
+      ) {
+        return;
+      }
+      this.onClosingSilenceTimeout('closing-silence-timeout');
+    }, this.closingTimeoutMs);
+    return true;
+  }
+
   /** Resets the machine cleanly for a brand-new call. */
   reset() {
+    this.clearClosingSilenceTimer();
     this.pendingTools = 0;
     this.userSpeaking = false;
     this.goodbyeSent = false;
@@ -164,6 +208,7 @@ export class CallClosingMachine {
   /** Marks that a tool/API request has started (blocks disconnection). */
   beginToolCall() {
     this.pendingTools += 1;
+    this.clearClosingSilenceTimer();
   }
 
   /** Marks that a tool/API request has finished. */
@@ -174,6 +219,9 @@ export class CallClosingMachine {
   /** @param {boolean} speaking */
   setUserSpeaking(speaking) {
     this.userSpeaking = Boolean(speaking);
+    if (this.userSpeaking) {
+      this.clearClosingSilenceTimer();
+    }
   }
 
   /** @returns {boolean} */
@@ -201,6 +249,7 @@ export class CallClosingMachine {
    * @returns {boolean}
    */
   cancelClosing(reason = 'guest-continued') {
+    this.clearClosingSilenceTimer();
     if (this.state === 'DISCONNECTING' || this.state === 'ENDED') return false;
     if (this.state === 'ACTIVE') return false;
     this.goodbyeSent = false;
@@ -222,6 +271,7 @@ export class CallClosingMachine {
     }
     if (this.pendingTools > 0) return false;
     if (this.userSpeaking && !opts.allowClosingUtterance) return false;
+    this.clearClosingSilenceTimer();
     this.userSpeaking = false;
     this.goodbyeSent = true;
     return this._transition('GOODBYE_PLAYING', reason);
@@ -235,6 +285,7 @@ export class CallClosingMachine {
    */
   onGoodbyePlaybackEnded(reason = 'goodbye-audio-ended') {
     if (!this.canDisconnect()) return false;
+    this.clearClosingSilenceTimer();
     this.disconnectStarted = true;
     this._transition('DISCONNECTING', reason);
     try {
@@ -251,6 +302,7 @@ export class CallClosingMachine {
    * @param {string} [reason]
    */
   markEnded(reason = 'manual-end') {
+    this.clearClosingSilenceTimer();
     this.pendingTools = 0;
     this.userSpeaking = false;
     this.disconnectStarted = true;
