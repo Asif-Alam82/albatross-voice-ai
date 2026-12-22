@@ -282,3 +282,98 @@ test('15. Capacity sanity check rejects rooms where max_capacity * quantity < to
   assert.equal(enough.rooms[0].can_fulfill_capacity, true);
   assert.equal(enough.rooms[0].can_fulfill_request, true);
 });
+
+test('16. API 1 fetchRoomCategories returns dynamic live categories from www.albatrossresort.com', async () => {
+  const { fetchRoomCategories } = await import('../api/_shared/availabilityClient.js');
+  const res = await fetchRoomCategories();
+  assert.equal(res.ok, true);
+  assert.equal(res.source, 'live-api');
+  assert.ok(Array.isArray(res.categories) && res.categories.length === 7);
+  assert.ok(res.categories.every(c => c.slug && c.display_name && c.price > 0));
+
+  const proxyRes = mockRes();
+  await availabilityHandler({
+    method: 'GET',
+    headers: { origin: 'https://asif-alam82.github.io' },
+    query: { categories: '1' }
+  }, proxyRes);
+  assert.equal(proxyRes.statusCode, 200);
+  assert.equal(proxyRes.body.categories.length, 7);
+  assert.match(proxyRes.headers['cache-control'], /no-store/);
+});
+
+test('17. Two guests, two nights (2026-12-24 to 2026-12-26) calculates nights and total_estimated_price', async () => {
+  const res = await fetchLiveAvailability({
+    check_in: '2026-12-24',
+    check_out: '2026-12-26',
+    adults: 2,
+    children: 0,
+    quantity: 1
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.nights, 2);
+  assert.equal(res.guests, 2);
+  assert.ok(res.available);
+  for (const r of res.rooms) {
+    assert.equal(r.currency, 'BDT');
+    assert.equal(r.nightly_price, r.price);
+    assert.equal(r.total_estimated_price, r.price * 2);
+  }
+});
+
+test('18. Different guest counts enforce capacity filtering accurately', async () => {
+  const g1 = await fetchLiveAvailability({ check_in: '2026-12-24', check_out: '2026-12-26', adults: 1 });
+  const g4 = await fetchLiveAvailability({ check_in: '2026-12-24', check_out: '2026-12-26', adults: 4 });
+  const g8 = await fetchLiveAvailability({ check_in: '2026-12-24', check_out: '2026-12-26', adults: 8 });
+  assert.equal(g1.ok, true);
+  assert.equal(g4.ok, true);
+  assert.equal(g8.ok, true);
+  assert.ok(g4.rooms.every(r => r.max_capacity >= 4));
+  assert.ok(g8.rooms.every(r => r.max_capacity >= 8));
+});
+
+test('19. Invalid date range (check_out <= check_in) and malformed dates return 400 validation error', async () => {
+  const r = await fetchLiveAvailability({ check_in: '2026-12-26', check_out: '2026-12-24', adults: 2 });
+  assert.equal(r.ok, false);
+  assert.equal(r.source, 'validation');
+  assert.equal(r.reason, 'invalid_date_range');
+
+  const sameDay = await fetchLiveAvailability({ check_in: '2026-12-24', check_out: '2026-12-24', adults: 2 });
+  assert.equal(sameDay.ok, false);
+  assert.equal(sameDay.reason, 'invalid_date_range');
+
+  const badFmt = await fetchLiveAvailability({ check_in: '24-12-2026', check_out: '26-12-2026', adults: 2 });
+  assert.equal(badFmt.ok, false);
+  assert.equal(badFmt.reason, 'invalid_date_format');
+
+  const proxyRes = mockRes();
+  await availabilityHandler({
+    method: 'GET',
+    headers: { origin: 'https://asif-alam82.github.io' },
+    query: { check_in: '2026-12-26', check_out: '2026-12-24', guests: '2' }
+  }, proxyRes);
+  assert.equal(proxyRes.statusCode, 400);
+});
+
+test('20. Empty results response reports available=false and suggests alternative dates', async () => {
+  const res = await fetchLiveAvailability({
+    check_in: '2026-12-24',
+    check_out: '2026-12-26',
+    adults: 2,
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ results: [] }) })
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.available, false);
+  assert.equal(res.rooms.length, 0);
+  assert.match(res.message, /alternative dates/i);
+});
+
+test('21. fetchRoomCategories handles API failure with zero hardcoded fallback', async () => {
+  const { fetchRoomCategories } = await import('../api/_shared/availabilityClient.js');
+  const res = await fetchRoomCategories({
+    fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({}) })
+  });
+  assert.equal(res.ok, false);
+  assert.equal(res.source, 'unavailable');
+  assert.equal(res.categories.length, 0);
+});

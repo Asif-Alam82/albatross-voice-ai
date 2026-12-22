@@ -6,7 +6,12 @@
 // POST /api/availability { check_in, check_out, adults, children, room_type, quantity }
 // GET  /api/availability?health=1
 
-import { fetchLiveAvailability, DEFAULT_AVAILABILITY_API, ALLOWED_SLUGS } from './_shared/availabilityClient.js';
+import {
+  fetchLiveAvailability,
+  fetchRoomCategories,
+  DEFAULT_AVAILABILITY_API,
+  ALLOWED_SLUGS
+} from './_shared/availabilityClient.js';
 
 const ALLOWED_ORIGINS = [
   'https://asif-alam82.github.io',
@@ -52,6 +57,12 @@ export default async function handler(req, res) {
   }
 
   const body = req.method === 'POST' && typeof req.body === 'object' && req.body ? req.body : {};
+  const hasDates = !!(q.check_in || q.checkIn || q.check_out || q.checkOut || body.check_in || body.checkIn || body.check_out || body.checkOut);
+  if (q.categories || (req.method === 'GET' && !hasDates)) {
+    const catResult = await fetchRoomCategories();
+    return res.status(catResult.ok ? 200 : 502).json(catResult);
+  }
+
   const input = {
     check_in: q.check_in || q.checkIn || body.check_in || body.checkIn,
     check_out: q.check_out || q.checkOut || body.check_out || body.checkOut,

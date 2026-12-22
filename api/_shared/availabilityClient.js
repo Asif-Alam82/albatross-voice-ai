@@ -1,9 +1,9 @@
-// Shared real-time room availability client for Albatross Resort Voice AI.
-// Queries the authoritative resort availability API fresh on every call (NO caching).
+// Shared real-time room availability & category client for Albatross Resort Voice AI.
+// Queries the authoritative Albatross Resort API fresh on every call (NO caching).
 // Never invents room counts, prices, or availability if the upstream API fails.
 
 export const DEFAULT_AVAILABILITY_API =
-  process.env.AVAILABILITY_API_URL || 'https://albatross-resort.vercel.app/api/availability';
+  process.env.AVAILABILITY_API_URL || 'https://www.albatrossresort.com/api/availability';
 
 export const ALLOWED_SLUGS = [
   'single',
@@ -27,7 +27,8 @@ export const ROOM_NAMES_BN = {
 
 /**
  * Resolves a free-form English/Bangla/Banglish room_type string to the API's exact slug.
- * Returns null if no specific category matches (meaning "any room category").
+ * Ambiguous generic category words ("VIP room", "Deluxe room", "Economy room") intentionally
+ * return null so the AI asks the guest to specify Couple or Family (or the exact room category).
  * @param {string | null | undefined} raw
  * @returns {string | null}
  */
@@ -36,7 +37,6 @@ export function resolveRoomSlug(raw) {
   if (!s) return null;
   if (ALLOWED_SLUGS.includes(s)) return s;
 
-  // Specific multi-word matches first so "couple deluxe" doesn't match "couple economy"
   if (/vip.*family|family.*vip|প্রিমিয়াম.*ফ্যামিলি|ভিআইপি.*ফ্যামিলি/.test(s)) return 'double';
   if (/vip.*couple|couple.*vip|premium.*vip|প্রিমিয়াম.*কাপল|ভিআইপি.*কাপল/.test(s)) return 'single';
   if (/couple.*deluxe|deluxe.*couple|কাপল.*ডিলাক্স/.test(s)) return 'deluxe';
@@ -45,8 +45,6 @@ export function resolveRoomSlug(raw) {
   if (/triple|twin|ট্রিপল|টুইন/.test(s)) return 'twin-room';
   if (/family.*economy|economy.*family|junior|ফ্যামিলি.*ইকোনমি|জুনিয়র/.test(s)) return 'junior-suite';
 
-  // Ambiguous generic category words ("VIP room", "Deluxe room", "Economy room") intentionally return null
-  // so the AI asks the guest to specify Couple or Family (or the exact room category).
   return null;
 }
 
@@ -82,7 +80,67 @@ export function addDaysIso(iso, days) {
 }
 
 /**
- * Performs a FRESH real-time availability check against the authoritative API.
+ * Computes exact whole nights between two validated YYYY-MM-DD dates.
+ * @param {string} checkIn
+ * @param {string} checkOut
+ * @returns {number}
+ */
+export function calcNights(checkIn, checkOut) {
+  const a = new Date(`${checkIn}T00:00:00Z`).getTime();
+  const b = new Date(`${checkOut}T00:00:00Z`).getTime();
+  return Math.round((b - a) / 86400000);
+}
+
+/**
+ * API 1: Fetch live room categories dynamically from the authoritative resort API.
+ * Never returns hardcoded fallback categories on failure.
+ * @param {{ apiUrl?: string; fetchImpl?: typeof fetch; timeoutMs?: number }} [opts]
+ */
+export async function fetchRoomCategories(opts = {}) {
+  const apiUrl = opts.apiUrl || DEFAULT_AVAILABILITY_API;
+  const fetchFn = opts.fetchImpl || globalThis.fetch;
+  const timeoutMs = opts.timeoutMs ?? 6000;
+
+  try {
+    const res = await fetchFn(apiUrl, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!res.ok) {
+      throw new Error(`upstream HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    if (!data || !Array.isArray(data.categories)) {
+      throw new Error('malformed categories payload');
+    }
+    const categories = data.categories.map((c) => ({
+      slug: String(c.slug || ''),
+      display_name: String(c.display_name || c.slug || ''),
+      name_bn: ROOM_NAMES_BN[c.slug] || String(c.display_name || c.slug || ''),
+      price: Number(c.price || 0),
+      sort_order: Number(c.sort_order || 99)
+    }));
+    return {
+      ok: true,
+      source: 'live-api',
+      checked_at: new Date().toISOString(),
+      categories
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      source: 'unavailable',
+      checked_at: new Date().toISOString(),
+      categories: [],
+      error: String(err?.message || err).slice(0, 160),
+      message: 'Room categories could not be retrieved right now. Reception can assist at +8801715900807.'
+    };
+  }
+}
+
+/**
+ * API 2: Performs a FRESH real-time availability and pricing check.
+ * Uses URLSearchParams, strict date validation, capacity check, and nights/total estimate.
  * Never returns stale cached counts or invents pricing/availability on failure.
  *
  * @param {{
@@ -99,10 +157,44 @@ export function addDaysIso(iso, days) {
  */
 export async function fetchLiveAvailability(params = {}) {
   const today = bdTodayIso();
+
+  if (params.check_in !== undefined && params.check_in !== null && params.check_in !== '' && !isIsoDate(params.check_in)) {
+    return {
+      ok: false,
+      available: false,
+      source: 'validation',
+      reason: 'invalid_date_format',
+      message: 'Invalid check-in date format. Please use YYYY-MM-DD.',
+      rooms: []
+    };
+  }
+  if (params.check_out !== undefined && params.check_out !== null && params.check_out !== '' && !isIsoDate(params.check_out)) {
+    return {
+      ok: false,
+      available: false,
+      source: 'validation',
+      reason: 'invalid_date_format',
+      message: 'Invalid check-out date format. Please use YYYY-MM-DD.',
+      rooms: []
+    };
+  }
+
   const checkIn = isIsoDate(params.check_in) ? params.check_in : today;
-  const checkOut = isIsoDate(params.check_out) && params.check_out > checkIn
-    ? params.check_out
-    : addDaysIso(checkIn, 1);
+  const hasExplicitCheckOut = isIsoDate(params.check_out);
+  const checkOut = hasExplicitCheckOut ? params.check_out : addDaysIso(checkIn, 1);
+
+  if (hasExplicitCheckOut && checkOut <= checkIn) {
+    return {
+      ok: false,
+      available: false,
+      source: 'validation',
+      reason: 'invalid_date_range',
+      check_in: checkIn,
+      check_out: checkOut,
+      message: 'Check-out must be after check-in.',
+      rooms: []
+    };
+  }
 
   if (checkIn < today) {
     return {
@@ -117,6 +209,7 @@ export async function fetchLiveAvailability(params = {}) {
     };
   }
 
+  const nights = calcNights(checkIn, checkOut);
   const adults = Math.max(1, Number.isFinite(Number(params.adults)) && Number(params.adults) > 0 ? Math.floor(Number(params.adults)) : 2);
   const children = Math.max(0, Number.isFinite(Number(params.children)) && Number(params.children) >= 0 ? Math.floor(Number(params.children)) : 0);
   const totalGuests = adults + children;
@@ -126,7 +219,12 @@ export async function fetchLiveAvailability(params = {}) {
   const fetchFn = params.fetchImpl || globalThis.fetch;
   const timeoutMs = params.timeoutMs ?? 6000;
 
-  const url = `${apiUrl}?check_in=${encodeURIComponent(checkIn)}&check_out=${encodeURIComponent(checkOut)}&guests=${encodeURIComponent(String(totalGuests))}`;
+  const qs = new URLSearchParams({
+    check_in: checkIn,
+    check_out: checkOut,
+    guests: String(totalGuests)
+  });
+  const url = `${apiUrl}?${qs.toString()}`;
 
   try {
     const res = await fetchFn(url, {
@@ -144,13 +242,18 @@ export async function fetchLiveAvailability(params = {}) {
     const normalized = data.results.map((r) => {
       const availableRooms = Math.max(0, Number(r.available_rooms || 0));
       const maxCap = Math.max(0, Number(r.max_capacity || 0));
+      const nightlyPrice = Number(r.price || 0);
       const canFulfillQuantity = availableRooms >= quantity;
       const canFulfillCapacity = maxCap * quantity >= totalGuests;
       return {
         slug: String(r.slug || ''),
         display_name: String(r.display_name || r.slug || ''),
         name_bn: ROOM_NAMES_BN[r.slug] || String(r.display_name || r.slug || ''),
-        price: Number(r.price || 0),
+        price: nightlyPrice,
+        nightly_price: nightlyPrice,
+        currency: 'BDT',
+        nights,
+        total_estimated_price: nightlyPrice * nights * quantity,
         available_rooms: availableRooms,
         max_capacity: maxCap,
         sort_order: Number(r.sort_order || 99),
@@ -178,6 +281,7 @@ export async function fetchLiveAvailability(params = {}) {
       checked_at: checkedAt,
       check_in: checkIn,
       check_out: checkOut,
+      nights,
       adults,
       children,
       guests: totalGuests,
@@ -191,16 +295,19 @@ export async function fetchLiveAvailability(params = {}) {
             name_bn: requestedRoom.name_bn,
             available_rooms: requestedRoom.available_rooms,
             price: requestedRoom.price,
-            can_fulfill_quantity: requestedRoom.can_fulfill_quantity
+            nightly_price: requestedRoom.nightly_price,
+            total_estimated_price: requestedRoom.total_estimated_price,
+            can_fulfill_quantity: requestedRoom.can_fulfill_quantity,
+            can_fulfill_capacity: requestedRoom.can_fulfill_capacity
           }
         : null,
       rooms: candidates,
       all_categories: normalized,
       message: available
-        ? `Confirmed live availability for ${checkIn} to ${checkOut} (quantity: ${quantity}).`
+        ? `Confirmed live availability for ${checkIn} to ${checkOut} (${nights} night${nights > 1 ? 's' : ''}, quantity: ${quantity}).`
         : requestedSlug
-          ? `No sufficient live availability for ${requestedSlug} (requested ${quantity}) from ${checkIn} to ${checkOut}.`
-          : `No sufficient live availability (requested ${quantity}) from ${checkIn} to ${checkOut}.`,
+          ? `No sufficient live availability for ${requestedSlug} (requested ${quantity}) from ${checkIn} to ${checkOut}. Please offer alternative dates.`
+          : `No sufficient live availability (requested ${quantity}) from ${checkIn} to ${checkOut}. Please offer alternative dates.`,
       race_condition_note:
         'Live read verified now, but inventory is not locked until confirmed in the reservation system.'
     };
@@ -212,6 +319,7 @@ export async function fetchLiveAvailability(params = {}) {
       checked_at: new Date().toISOString(),
       check_in: checkIn,
       check_out: checkOut,
+      nights,
       adults,
       children,
       guests: totalGuests,
