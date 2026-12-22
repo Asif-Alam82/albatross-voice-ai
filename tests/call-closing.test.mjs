@@ -445,3 +445,26 @@ test('20. Regression: negated closing phrases return end_call while "but tell me
   assert.equal(classifyClosingIntent('No thanks, but tell me the breakfast time'), 'continue');
   assert.equal(classifyClosingIntent('No thanks, but what is the breakfast time?'), 'continue');
 });
+
+test('21. Regression: real live transcript "না, ঠিক আছে।" + exact BN goodbye triggers disconnect', () => {
+  let disconnects = 0;
+  const cc = new CallClosingMachine({ onDisconnect: () => { disconnects += 1; } });
+  cc.enterClosing('assistant-asked-closing');
+
+  assert.equal(classifyClosingIntent('না, ঠিক আছে।'), 'end_call');
+  assert.equal(classifyClosingIntent('না, থাক।'), 'end_call');
+  assert.equal(classifyClosingIntent('আর কিছু নাই'), 'end_call');
+  assert.equal(classifyClosingIntent('এটুকুই'), 'end_call');
+  assert.equal(classifyClosingIntent('na, thik ache'), 'end_call');
+  assert.equal(classifyClosingIntent("No, I'm fine"), 'end_call');
+  assert.equal(classifyClosingIntent('No, all good'), 'end_call');
+  assert.equal(classifyClosingIntent('Nothing, thanks'), 'end_call');
+
+  assert.equal(isGoodbyeMessageText(GOODBYE_MESSAGE_BN), true);
+  assert.equal(cc.beginGoodbye('spoken-goodbye-detected', { allowClosingUtterance: true }), true);
+  assert.equal(cc.state, 'GOODBYE_PLAYING');
+  assert.equal(disconnects, 0);
+  assert.equal(cc.onGoodbyePlaybackEnded('goodbye-audio-ended'), true);
+  assert.equal(disconnects, 1);
+  assert.equal(cc.state, 'ENDED');
+});

@@ -21,4 +21,4 @@ export {
   CLOSING_QUESTION_EN,
   GOODBYE_MESSAGE_BN,
   GOODBYE_MESSAGE_EN
-} from './callClosing.js';
+} from './callClosing.js?v=closing2';

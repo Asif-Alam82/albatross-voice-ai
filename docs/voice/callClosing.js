@@ -60,14 +60,14 @@ export function classifyClosingIntent(rawText) {
   if ((hasQuestionMark || continueRe.test(norm)) && !isNegatedEnd) {
     // Allow explicit closing phrases even if a substring overlaps
     const strictEndOverride =
-      /^(?:না\s+)?(?:আর কিছু জানার নেই|আর কিছু লাগবে না|আর লাগবে না|থাক ধন্যবাদ|ভালো থাকবেন|আর কোনো প্রশ্ন নেই|আর কিছু নেই|না ধন্যবাদ|ধন্যবাদ আর কিছু না|এই পর্যন্তই|no more questions|nothing else|no nothing|no thank you|no thanks|thanks bye|thank you bye|ok bye|okay bye|that'?s all|that is all|that'?s it|all done|goodbye|bye bye|bye)$/i;
+      /^(?:না\s+)?(?:ঠিক আছে|থাক|এটুকুই|আর কিছু জানার নেই|আর কিছু লাগবে না|আর কিছু নাই|আর লাগবে না|থাক ধন্যবাদ|ভালো থাকবেন|আর কোনো প্রশ্ন নেই|আর কিছু নেই|না ধন্যবাদ|ধন্যবাদ আর কিছু না|এই পর্যন্তই|na thik ache|na thak|no more questions|nothing else|nothing thanks|no nothing|no thank you|no thanks|no i'?m fine|no i'?m good|no all good|thanks bye|thank you bye|ok bye|okay bye|that'?s all|that is all|that'?s it|all done|goodbye|bye bye|bye)$/i;
     if (!strictEndOverride.test(norm)) {
       return 'continue';
     }
   }
 
   const endCallRe =
-    /(?:না\s*,?\s*আর কিছু জানার নেই|আর কিছু জানার নেই|না\s*,?\s*ধন্যবাদ|না ধন্যবাদ|থাক\s*,?\s*ধন্যবাদ|আর কিছু না|আর কিছু লাগবে না|আর লাগবে না|লাগবে না|আর কোনো প্রশ্ন নেই|আর কিছু নেই|এই পর্যন্তই|থাক আর লাগবে না|বিদায়|আল্লাহ হাফেজ|খোদা হাফেজ|ভালো থাকবেন|আসসালামু আলাইকুম.*আল্লাহ হাফেজ|\bthat'?s all\b|\bthat is all\b|\bthat'?s it\b|\bno[,\s]+thank(?:s| you)\b|\bno thanks\b|\bno[,\s]+nothing\b|\bnothing else\b|\bnothing more\b|\bno more questions?\b|\bdon'?t need anything\b|\bdo not need anything\b|\bdon'?t have any (?:more|other) questions?\b|\ball done\b|\bi'?m (?:good|done)\b|\bi am (?:good|done)\b|\bthank(?:s| you)(?:\s+so\s+much)?[,\s]+(?:good\s?)?bye\b|\bok(?:ay)?[,\s]+(?:good\s?)?bye\b|\bgood\s?bye\b|\bbye\s*bye\b|\bbye\b|\bna\s+dhonnobad\b|\bna\s+ar\s+kichu\s+(?:na|nei|janar nei|lagbe na)\b|\bar\s+kichu\s+(?:na|nei|janar nei|lagbe na)\b|\bar\s+lagbe\s+na\b|\bei\s+porjontoi\b|\ballah\s+haf[ei]z\b|\bkhoda\s+haf[ei]z\b)/i;
+    /(?:না\s*,?\s*আর কিছু জানার নেই|আর কিছু জানার নেই|না\s*,?\s*ধন্যবাদ|না ধন্যবাদ|থাক\s*,?\s*ধন্যবাদ|না\s*,?\s*ঠিক আছে|না ঠিক আছে|না\s*,?\s*থাক|না\s*,?\s*এটুকুই|এটুকুই|না\s*,?\s*লাগবে না|আর কিছু না|আর কিছু নাই|আর কিছু লাগবে না|আর লাগবে না|লাগবে না|আর কোনো প্রশ্ন নেই|আর কিছু নেই|এই পর্যন্তই|থাক আর লাগবে না|বিদায়|আল্লাহ হাফেজ|খোদা হাফেজ|ভালো থাকবেন|আসসালামু আলাইকুম.*আল্লাহ হাফেজ|\bthat'?s all\b|\bthat is all\b|\bthat'?s it\b|\bno[,\s]+thank(?:s| you)\b|\bno thanks\b|\bno[,\s]+nothing\b|\bnothing[,\s]+thank(?:s| you)\b|\bnothing else\b|\bnothing more\b|\bno more questions?\b|\bdon'?t need anything\b|\bdo not need anything\b|\bdon'?t have any (?:more|other) questions?\b|\bno[,\s]+i'?m\s+(?:fine|good|done|okay|ok)\b|\bno[,\s]+all\s+good\b|\ball done\b|\bi'?m (?:good|done)\b|\bi am (?:good|done)\b|\bthank(?:s| you)(?:\s+so\s+much)?[,\s]+(?:good\s?)?bye\b|\bok(?:ay)?[,\s]+(?:good\s?)?bye\b|\bgood\s?bye\b|\bbye\s*bye\b|\bbye\b|\bna\s+dhonnobad\b|\bna\s+thik\s+ache\b|\bna\s+thak\b|\bna\s+lagbe\s+na\b|\bna\s+ar\s+kichu\s+(?:na|nai|nei|janar nei|lagbe na)\b|\bar\s+kichu\s+(?:na|nai|nei|janar nei|lagbe na)\b|\bar\s+lagbe\s+na\b|\bei\s+porjontoi\b|\ballah\s+haf[ei]z\b|\bkhoda\s+haf[ei]z\b)/i;
 
   if (endCallRe.test(norm)) {
     return 'end_call';
