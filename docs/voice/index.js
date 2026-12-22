@@ -14,6 +14,7 @@ export {
   CallClosingMachine,
   classifyClosingIntent,
   isClosingQuestionText,
+  isGoodbyeMessageText,
   getGoodbyeMessage,
   getClosingQuestion,
   CLOSING_QUESTION_BN,

@@ -5,6 +5,7 @@ import {
   CallClosingMachine,
   classifyClosingIntent,
   isClosingQuestionText,
+  isGoodbyeMessageText,
   getGoodbyeMessage,
   getClosingQuestion,
   CLOSING_QUESTION_BN,
@@ -345,4 +346,93 @@ test('17. Regression: empty and ambiguous transcripts strictly reject end_call w
   assert.equal(shouldAllowEndCall('না, আর কিছু জানার নেই।'), true);
   assert.equal(cc.state, 'ACTIVE');
   assert.equal(cc.canDisconnect(), false);
+});
+
+test('18. Regression: spoken goodbye fallback detects BN/EN goodbyes even without end_call tool call', () => {
+  const htmlSrc = fs.readFileSync('docs/index.html', 'utf8');
+  assert.ok(htmlSrc.includes('isGoodbyeMessageText'));
+  assert.ok(htmlSrc.includes('lastLiveGuestUtterance'));
+  assert.ok(htmlSrc.includes('spoken-goodbye-detected'));
+
+  // Exact BN & EN goodbye strings
+  assert.equal(isGoodbyeMessageText(GOODBYE_MESSAGE_BN), true);
+  assert.equal(isGoodbyeMessageText(GOODBYE_MESSAGE_EN), true);
+  assert.equal(isGoodbyeMessageText('ধন্যবাদ স্যার, ভালো থাকবেন। আল্লাহ হাফেজ।'), true);
+  assert.equal(isGoodbyeMessageText('Thank you for contacting Albatross Resort. Have a great day. Goodbye!'), true);
+
+  // Ordinary answers must NEVER trigger spoken goodbye fallback
+  assert.equal(isGoodbyeMessageText('Our Couple Deluxe Suite is 2500 BDT per night.'), false);
+  assert.equal(isGoodbyeMessageText(CLOSING_QUESTION_BN), false);
+  assert.equal(isGoodbyeMessageText(CLOSING_QUESTION_EN), false);
+
+  // Expanded natural closing phrases
+  assert.equal(classifyClosingIntent('আর লাগবে না'), 'end_call');
+  assert.equal(classifyClosingIntent('থাক ধন্যবাদ'), 'end_call');
+  assert.equal(classifyClosingIntent('No, nothing'), 'end_call');
+  assert.equal(classifyClosingIntent('Thanks, bye'), 'end_call');
+  assert.equal(classifyClosingIntent('Ok bye'), 'end_call');
+  assert.equal(classifyClosingIntent('ভালো থাকবেন'), 'end_call');
+});
+
+test('19. Regression: spoken-goodbye fallback strictly requires guestIntent === end_call and clears stale transcript', () => {
+  const htmlSrc = fs.readFileSync('docs/index.html', 'utf8');
+  assert.ok(htmlSrc.includes("if (guestIntent === 'end_call')"));
+  assert.ok(htmlSrc.includes("if (!liveInBuf) lastLiveGuestUtterance = '';"));
+  assert.ok(!htmlSrc.includes("if (guestIntent !== 'continue')"));
+
+  // Mirrors the exact fallback decision in sc.turnComplete
+  const runFallback = (cc, turnUserText, lastLiveGuestUtterance, turnOutText) => {
+    if (!turnOutText || !isGoodbyeMessageText(turnOutText)) return false;
+    if (cc.state !== 'ACTIVE' && cc.state !== 'CLOSING') return false;
+    const lastGuest = (turnUserText || lastLiveGuestUtterance || '').trim();
+    const guestIntent = lastGuest ? classifyClosingIntent(lastGuest) : 'ambiguous';
+    if (guestIntent === 'end_call') {
+      return cc.beginGoodbye('spoken-goodbye-detected', { allowClosingUtterance: true });
+    }
+    return false;
+  };
+
+  // Empty transcript + accidental AI goodbye -> NO disconnect
+  let disconnects = 0;
+  let cc = new CallClosingMachine({ onDisconnect: () => { disconnects += 1; } });
+  assert.equal(runFallback(cc, '', '', GOODBYE_MESSAGE_EN), false);
+  assert.equal(cc.state, 'ACTIVE');
+  assert.equal(disconnects, 0);
+
+  // Ambiguous transcript ("ধন্যবাদ") + AI goodbye -> NO disconnect
+  assert.equal(runFallback(cc, 'ধন্যবাদ', '', GOODBYE_MESSAGE_BN), false);
+  assert.equal(cc.state, 'ACTIVE');
+  assert.equal(disconnects, 0);
+
+  // Stale previous goodbye cleared on new guest turn -> NO disconnect
+  let lastUtterance = 'No, thank you. Goodbye.';
+  let liveInBuf = '';
+  // New guest turn starts
+  if (!liveInBuf) lastUtterance = '';
+  liveInBuf += 'ধন্যবাদ';
+  assert.equal(runFallback(cc, liveInBuf, lastUtterance, GOODBYE_MESSAGE_BN), false);
+  assert.equal(cc.state, 'ACTIVE');
+  assert.equal(disconnects, 0);
+
+  // Normal conversation -> call remains connected
+  assert.equal(runFallback(cc, 'রুমের দাম কত?', '', 'Couple Deluxe Suite is 2500 BDT per night.'), false);
+  assert.equal(cc.state, 'ACTIVE');
+
+  // New explicit goodbye -> enters GOODBYE_PLAYING -> disconnects after final audio
+  assert.equal(runFallback(cc, 'আর কিছু লাগবে না, আল্লাহ হাফেজ', '', GOODBYE_MESSAGE_BN), true);
+  assert.equal(cc.state, 'GOODBYE_PLAYING');
+  assert.equal(disconnects, 0);
+
+  // Guest interruption cancels pending disconnect
+  assert.equal(cc.cancelClosing('guest-interrupted'), true);
+  lastUtterance = '';
+  assert.equal(cc.state, 'ACTIVE');
+  assert.equal(cc.onGoodbyePlaybackEnded('cancelled'), false);
+  assert.equal(disconnects, 0);
+
+  // Fresh explicit goodbye completes -> disconnects once
+  assert.equal(runFallback(cc, 'No, thank you. Goodbye.', '', GOODBYE_MESSAGE_EN), true);
+  assert.equal(cc.onGoodbyePlaybackEnded('goodbye-audio-ended'), true);
+  assert.equal(disconnects, 1);
+  assert.equal(cc.state, 'ENDED');
 });

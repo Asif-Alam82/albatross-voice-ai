@@ -2430,6 +2430,7 @@
         let liveOutBuf = '';
         let liveLoudFrames = 0;
         let liveGoodbyeTurnComplete = false;
+        let lastLiveGuestUtterance = '';
         let liveClosing = null;
         function ensureCallClosing() {
           if (!liveClosing && window.albatrossVoiceEngine?.CallClosingMachine) {
@@ -2544,6 +2545,7 @@
           const u = liveInBuf.trim();
           const a = liveOutBuf.trim();
           if (u) {
+            lastLiveGuestUtterance = u;
             lastLang = detectLang(u);
             addMsg('user', u, lastLang);
           }
@@ -2739,7 +2741,7 @@
                 }
               } else if (fc.name === 'end_call') {
                 const cc = ensureCallClosing();
-                const lastGuestText = liveInBuf.trim();
+                const lastGuestText = liveInBuf.trim() || lastLiveGuestUtterance.trim();
                 const intentCheck = window.albatrossVoiceEngine?.classifyClosingIntent;
                 const closingIntent = !lastGuestText
                   ? 'empty'
@@ -2793,6 +2795,7 @@
         function stopGeminiLiveCall() {
           liveActive = false;
           liveGoodbyeTurnComplete = false;
+          lastLiveGuestUtterance = '';
           if (liveClosing) liveClosing.markEnded('live-stopped');
           stopAllLiveAudio();
           liveInBuf = '';
@@ -2825,6 +2828,7 @@
           callActive = true;
           liveActive = true;
           liveGoodbyeTurnComplete = false;
+          lastLiveGuestUtterance = '';
           const cc = ensureCallClosing();
           if (cc) cc.reset();
           startBtn.classList.add('active');
@@ -2967,6 +2971,7 @@
               if (ccInt && (ccInt.state === 'CLOSING' || ccInt.state === 'GOODBYE_PLAYING')) {
                 ccInt.cancelClosing('guest-interrupted');
                 liveGoodbyeTurnComplete = false;
+                lastLiveGuestUtterance = '';
               }
               stopAllLiveAudio();
               flushLiveTranscripts();
@@ -2975,6 +2980,7 @@
             }
 
             if (sc.inputTranscription && sc.inputTranscription.text) {
+              if (!liveInBuf) lastLiveGuestUtterance = '';
               liveInBuf += sc.inputTranscription.text;
               const ccIn = ensureCallClosing();
               if (ccIn) {
@@ -3021,6 +3027,19 @@
                 if (turnOutText && ccEnd.state === 'ACTIVE' && window.albatrossVoiceEngine?.isClosingQuestionText?.(turnOutText)) {
                   ccEnd.enterClosing('assistant-asked-closing');
                 }
+                if (
+                  turnOutText &&
+                  (ccEnd.state === 'ACTIVE' || ccEnd.state === 'CLOSING') &&
+                  window.albatrossVoiceEngine?.isGoodbyeMessageText?.(turnOutText)
+                ) {
+                  const lastGuest = turnUserText || lastLiveGuestUtterance.trim();
+                  const guestIntent = lastGuest && window.albatrossVoiceEngine?.classifyClosingIntent
+                    ? window.albatrossVoiceEngine.classifyClosingIntent(lastGuest)
+                    : 'ambiguous';
+                  if (guestIntent === 'end_call') {
+                    ccEnd.beginGoodbye('spoken-goodbye-detected', { allowClosingUtterance: true });
+                  }
+                }
                 if (ccEnd.state === 'GOODBYE_PLAYING') {
                   liveGoodbyeTurnComplete = true;
                   if (!liveSources.length && liveActive) {
@@ -3028,6 +3047,8 @@
                     ccEnd.onGoodbyePlaybackEnded('goodbye-audio-ended');
                     return;
                   }
+                  setState('speaking', lastLang === 'bn' ? 'বিদায়… কল শেষ হচ্ছে' : 'Goodbye… ending call');
+                  return;
                 }
               }
               if (!liveSources.length && liveActive) {
@@ -3303,6 +3324,7 @@
         CallClosingMachine,
         classifyClosingIntent,
         isClosingQuestionText,
+        isGoodbyeMessageText,
         getGoodbyeMessage
       } from './voice/index.js';
 
@@ -3443,6 +3465,7 @@
         CallClosingMachine,
         classifyClosingIntent,
         isClosingQuestionText,
+        isGoodbyeMessageText,
         getGoodbyeMessage,
         isActive: () => controller.sessionActive
       };

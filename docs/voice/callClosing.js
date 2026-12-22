@@ -50,19 +50,19 @@ export function classifyClosingIntent(rawText) {
   // If the guest asks a question or gives a clear continuation phrase, always continue.
   const hasQuestionMark = /[?？]/.test(text);
   const continueRe =
-    /(?:\b(?:yes|yeah|yep|sure|actually|wait|one more|another question|question|room|rooms|price|rate|cost|available|availability|book|booking|restaurant|breakfast|check[\s-]?in|check[\s-]?out|discount|pool|location|address|distance|direction|how|what|when|where|which|who|why|can you|could you|tell me|need|want|also|but)\b|হ্যাঁ|জি\s*(?:আছে|বলুন|আর|একটা)?|আছে|জানতে চাই|বলুন|আরেকটা|আর একটা|আরো|রুম|দাম|কত|কবে|কোথায়|কী|কিভাবে|বুক|বুকিং|রেস্টুরেন্ট|খাবার|লোকেশন|অপেক্ষা|দাঁড়ান)/i;
+    /(?:\b(?:yes|yeah|yep|sure|actually|wait|one more|another question|question|room|rooms|price|rate|cost|available|availability|book|booking|restaurant|breakfast|check[\s-]?in|check[\s-]?out|discount|pool|location|address|distance|direction|how|what|when|where|which|who|why|can you|could you|tell me|need|want|also|but)\b|হ্যাঁ|জি\s*(?:আছে|বলুন|আর|একটা)?|আছে|জানতে চাই|বলুন|আরেকটা|আর একটা|আরো|রুম|দাম|(?<![\u0980-\u09FF])কত(?![\u0980-\u09FF])|(?<![\u0980-\u09FF])কবে(?![\u0980-\u09FF])|কোথায়|(?<![\u0980-\u09FF])কী(?![\u0980-\u09FF])|কিভাবে|বুক|বুকিং|রেস্টুরেন্ট|খাবার|লোকেশন|অপেক্ষা|দাঁড়ান)/i;
 
   if (hasQuestionMark || continueRe.test(norm)) {
-    // Allow explicit "আর কিছু জানার নেই" / "no more questions" / "nothing else"
+    // Allow explicit closing phrases even if a substring overlaps
     const strictEndOverride =
-      /^(?:না\s+)?(?:আর কিছু জানার নেই|আর কিছু লাগবে না|আর কোনো প্রশ্ন নেই|আর কিছু নেই|না ধন্যবাদ|ধন্যবাদ আর কিছু না|এই পর্যন্তই|no more questions|nothing else|no thank you|no thanks|that'?s all|that is all|all done|goodbye|bye bye|bye)$/i;
+      /^(?:না\s+)?(?:আর কিছু জানার নেই|আর কিছু লাগবে না|আর লাগবে না|থাক ধন্যবাদ|ভালো থাকবেন|আর কোনো প্রশ্ন নেই|আর কিছু নেই|না ধন্যবাদ|ধন্যবাদ আর কিছু না|এই পর্যন্তই|no more questions|nothing else|no nothing|no thank you|no thanks|thanks bye|thank you bye|ok bye|okay bye|that'?s all|that is all|all done|goodbye|bye bye|bye)$/i;
     if (!strictEndOverride.test(norm)) {
       return 'continue';
     }
   }
 
   const endCallRe =
-    /(?:না\s*,?\s*আর কিছু জানার নেই|আর কিছু জানার নেই|না\s*,?\s*ধন্যবাদ|না ধন্যবাদ|আর কিছু না|আর কিছু লাগবে না|আর কোনো প্রশ্ন নেই|আর কিছু নেই|এই পর্যন্তই|থাক আর লাগবে না|বিদায়|আল্লাহ হাফেজ|খোদা হাফেজ|আসসালামু আলাইকুম.*আল্লাহ হাফেজ|\bthat'?s all\b|\bthat is all\b|\bno[,\s]+thank(?:s| you)\b|\bno thanks\b|\bnothing else\b|\bno more questions?\b|\ball done\b|\bi'?m good\b|\bi am good\b|\bgood\s?bye\b|\bbye\s*bye\b|\bbye\b|\bna\s+dhonnobad\b|\bna\s+ar\s+kichu\s+(?:na|nei|janar nei)\b|\bar\s+kichu\s+(?:na|nei|janar nei|lagbe na)\b|\bei\s+porjontoi\b|\ballah\s+hafez\b|\bkhoda\s+hafez\b)/i;
+    /(?:না\s*,?\s*আর কিছু জানার নেই|আর কিছু জানার নেই|না\s*,?\s*ধন্যবাদ|না ধন্যবাদ|থাক\s*,?\s*ধন্যবাদ|আর কিছু না|আর কিছু লাগবে না|আর লাগবে না|লাগবে না|আর কোনো প্রশ্ন নেই|আর কিছু নেই|এই পর্যন্তই|থাক আর লাগবে না|বিদায়|আল্লাহ হাফেজ|খোদা হাফেজ|ভালো থাকবেন|আসসালামু আলাইকুম.*আল্লাহ হাফেজ|\bthat'?s all\b|\bthat is all\b|\bno[,\s]+thank(?:s| you)\b|\bno thanks\b|\bno[,\s]+nothing\b|\bnothing else\b|\bno more questions?\b|\ball done\b|\bi'?m good\b|\bi am good\b|\bthank(?:s| you)[,\s]+(?:good\s?)?bye\b|\bok(?:ay)?[,\s]+(?:good\s?)?bye\b|\bgood\s?bye\b|\bbye\s*bye\b|\bbye\b|\bna\s+dhonnobad\b|\bna\s+ar\s+kichu\s+(?:na|nei|janar nei|lagbe na)\b|\bar\s+kichu\s+(?:na|nei|janar nei|lagbe na)\b|\bar\s+lagbe\s+na\b|\bei\s+porjontoi\b|\ballah\s+hafez\b|\bkhoda\s+hafez\b)/i;
 
   if (endCallRe.test(norm)) {
     return 'end_call';
@@ -82,6 +82,22 @@ export function isClosingQuestionText(text) {
   return /আর কিছু জানার আছে|আর কোনোভাবে সাহায্য করতে পারি|anything else you'?d like to know|anything else i can help|anything more i can help|anything else needed/.test(
     s
   );
+}
+
+/**
+ * Detects whether an assistant message is the final goodbye message.
+ * Used as a safe fallback when Gemini Live speaks the goodbye directly without emitting end_call.
+ * @param {string | null | undefined} text
+ * @returns {boolean}
+ */
+export function isGoodbyeMessageText(text) {
+  const s = String(text || '').toLowerCase();
+  if (!s) return false;
+  const bnGoodbye =
+    /আল্লাহ হাফেজ|খোদা হাফেজ|আপনার দিনটি সুন্দর কাটুক|(?:albatross|অ্যালবাট্রস)\s+রিসোর্ট.{0,20}যোগাযোগ করার জন্য আপনাকে আন্তরিক ধন্যবাদ/;
+  const enGoodbye =
+    /thank you for contacting albatross resort|we appreciate your time.{0,40}have a wonderful day|have a wonderful day.{0,20}goodbye|have a great day.{0,20}goodbye/;
+  return bnGoodbye.test(s) || enGoodbye.test(s);
 }
 
 /**
