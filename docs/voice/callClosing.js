@@ -52,17 +52,22 @@ export function classifyClosingIntent(rawText) {
   const continueRe =
     /(?:\b(?:yes|yeah|yep|sure|actually|wait|one more|another question|question|room|rooms|price|rate|cost|available|availability|book|booking|restaurant|breakfast|check[\s-]?in|check[\s-]?out|discount|pool|location|address|distance|direction|how|what|when|where|which|who|why|can you|could you|tell me|need|want|also|but)\b|হ্যাঁ|জি\s*(?:আছে|বলুন|আর|একটা)?|আছে|জানতে চাই|বলুন|আরেকটা|আর একটা|আরো|রুম|দাম|(?<![\u0980-\u09FF])কত(?![\u0980-\u09FF])|(?<![\u0980-\u09FF])কবে(?![\u0980-\u09FF])|কোথায়|(?<![\u0980-\u09FF])কী(?![\u0980-\u09FF])|কিভাবে|বুক|বুকিং|রেস্টুরেন্ট|খাবার|লোকেশন|অপেক্ষা|দাঁড়ান)/i;
 
-  if (hasQuestionMark || continueRe.test(norm)) {
+  // Explicit negated closing ("don't need anything else", "don't want anything", "don't have any more questions")
+  const explicitNegatedEndRe =
+    /(?:don'?t|do not|dont)\s+(?:need|want|have)\s+(?:anything|any(?:thing)?\s+else|any\s+more|any\s+other\s+questions?)/i;
+
+  const isNegatedEnd = explicitNegatedEndRe.test(norm) && !hasQuestionMark && !/\b(?:but|actually|wait)\b/i.test(norm);
+  if ((hasQuestionMark || continueRe.test(norm)) && !isNegatedEnd) {
     // Allow explicit closing phrases even if a substring overlaps
     const strictEndOverride =
-      /^(?:না\s+)?(?:আর কিছু জানার নেই|আর কিছু লাগবে না|আর লাগবে না|থাক ধন্যবাদ|ভালো থাকবেন|আর কোনো প্রশ্ন নেই|আর কিছু নেই|না ধন্যবাদ|ধন্যবাদ আর কিছু না|এই পর্যন্তই|no more questions|nothing else|no nothing|no thank you|no thanks|thanks bye|thank you bye|ok bye|okay bye|that'?s all|that is all|all done|goodbye|bye bye|bye)$/i;
+      /^(?:না\s+)?(?:আর কিছু জানার নেই|আর কিছু লাগবে না|আর লাগবে না|থাক ধন্যবাদ|ভালো থাকবেন|আর কোনো প্রশ্ন নেই|আর কিছু নেই|না ধন্যবাদ|ধন্যবাদ আর কিছু না|এই পর্যন্তই|no more questions|nothing else|no nothing|no thank you|no thanks|thanks bye|thank you bye|ok bye|okay bye|that'?s all|that is all|that'?s it|all done|goodbye|bye bye|bye)$/i;
     if (!strictEndOverride.test(norm)) {
       return 'continue';
     }
   }
 
   const endCallRe =
-    /(?:না\s*,?\s*আর কিছু জানার নেই|আর কিছু জানার নেই|না\s*,?\s*ধন্যবাদ|না ধন্যবাদ|থাক\s*,?\s*ধন্যবাদ|আর কিছু না|আর কিছু লাগবে না|আর লাগবে না|লাগবে না|আর কোনো প্রশ্ন নেই|আর কিছু নেই|এই পর্যন্তই|থাক আর লাগবে না|বিদায়|আল্লাহ হাফেজ|খোদা হাফেজ|ভালো থাকবেন|আসসালামু আলাইকুম.*আল্লাহ হাফেজ|\bthat'?s all\b|\bthat is all\b|\bno[,\s]+thank(?:s| you)\b|\bno thanks\b|\bno[,\s]+nothing\b|\bnothing else\b|\bno more questions?\b|\ball done\b|\bi'?m good\b|\bi am good\b|\bthank(?:s| you)[,\s]+(?:good\s?)?bye\b|\bok(?:ay)?[,\s]+(?:good\s?)?bye\b|\bgood\s?bye\b|\bbye\s*bye\b|\bbye\b|\bna\s+dhonnobad\b|\bna\s+ar\s+kichu\s+(?:na|nei|janar nei|lagbe na)\b|\bar\s+kichu\s+(?:na|nei|janar nei|lagbe na)\b|\bar\s+lagbe\s+na\b|\bei\s+porjontoi\b|\ballah\s+hafez\b|\bkhoda\s+hafez\b)/i;
+    /(?:না\s*,?\s*আর কিছু জানার নেই|আর কিছু জানার নেই|না\s*,?\s*ধন্যবাদ|না ধন্যবাদ|থাক\s*,?\s*ধন্যবাদ|আর কিছু না|আর কিছু লাগবে না|আর লাগবে না|লাগবে না|আর কোনো প্রশ্ন নেই|আর কিছু নেই|এই পর্যন্তই|থাক আর লাগবে না|বিদায়|আল্লাহ হাফেজ|খোদা হাফেজ|ভালো থাকবেন|আসসালামু আলাইকুম.*আল্লাহ হাফেজ|\bthat'?s all\b|\bthat is all\b|\bthat'?s it\b|\bno[,\s]+thank(?:s| you)\b|\bno thanks\b|\bno[,\s]+nothing\b|\bnothing else\b|\bnothing more\b|\bno more questions?\b|\bdon'?t need anything\b|\bdo not need anything\b|\bdon'?t have any (?:more|other) questions?\b|\ball done\b|\bi'?m (?:good|done)\b|\bi am (?:good|done)\b|\bthank(?:s| you)(?:\s+so\s+much)?[,\s]+(?:good\s?)?bye\b|\bok(?:ay)?[,\s]+(?:good\s?)?bye\b|\bgood\s?bye\b|\bbye\s*bye\b|\bbye\b|\bna\s+dhonnobad\b|\bna\s+ar\s+kichu\s+(?:na|nei|janar nei|lagbe na)\b|\bar\s+kichu\s+(?:na|nei|janar nei|lagbe na)\b|\bar\s+lagbe\s+na\b|\bei\s+porjontoi\b|\ballah\s+haf[ei]z\b|\bkhoda\s+haf[ei]z\b)/i;
 
   if (endCallRe.test(norm)) {
     return 'end_call';

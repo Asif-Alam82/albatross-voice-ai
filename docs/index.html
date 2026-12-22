@@ -2741,12 +2741,26 @@
                 }
               } else if (fc.name === 'end_call') {
                 const cc = ensureCallClosing();
-                const lastGuestText = liveInBuf.trim() || lastLiveGuestUtterance.trim();
                 const intentCheck = window.albatrossVoiceEngine?.classifyClosingIntent;
-                const closingIntent = !lastGuestText
+                let lastGuestText = liveInBuf.trim() || lastLiveGuestUtterance.trim();
+                let closingIntent = !lastGuestText
                   ? 'empty'
                   : (intentCheck ? intentCheck(lastGuestText) : 'ambiguous');
+                // Gemini Live often sends toolCall slightly before inputTranscription finishes streaming
+                if (closingIntent === 'empty' || closingIntent === 'ambiguous') {
+                  await new Promise((r) => setTimeout(r, 350));
+                  const refreshed = liveInBuf.trim() || lastLiveGuestUtterance.trim();
+                  if (refreshed && refreshed !== lastGuestText) {
+                    lastGuestText = refreshed;
+                    closingIntent = intentCheck ? intentCheck(lastGuestText) : 'ambiguous';
+                  }
+                }
                 if (closingIntent !== 'end_call') {
+                  window.albatrossDiagnostics?.log('VOICE_STATE_CHANGED', 'live', fc.id || null, {
+                    from: cc?.state || 'ACTIVE',
+                    to: cc?.state || 'ACTIVE',
+                    detail: `end_call_rejected:${closingIntent}`
+                  });
                   result = {
                     ok: false,
                     reason: closingIntent === 'continue'
@@ -2754,7 +2768,7 @@
                       : (closingIntent === 'empty' ? 'empty_transcript' : 'ambiguous_intent'),
                     message: closingIntent === 'continue'
                       ? 'The guest is asking a question or continuing the conversation. Do NOT say goodbye or disconnect; answer their question naturally.'
-                      : 'The guest has not explicitly confirmed they want to end the call. Politely ask if there is anything else they need instead of saying goodbye or disconnecting.'
+                      : 'The guest has not explicitly confirmed they want to end the call. Do NOT apologize or say goodbye; briefly ask if there is anything else you can help with.'
                   };
                 } else {
                   const lang = args.language === 'en' ? 'en' : (lastLang === 'en' ? 'en' : 'bn');

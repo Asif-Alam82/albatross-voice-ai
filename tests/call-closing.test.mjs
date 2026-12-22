@@ -436,3 +436,12 @@ test('19. Regression: spoken-goodbye fallback strictly requires guestIntent === 
   assert.equal(disconnects, 1);
   assert.equal(cc.state, 'ENDED');
 });
+
+test('20. Regression: negated closing phrases return end_call while "but tell me..." stays continue', () => {
+  assert.equal(classifyClosingIntent("No, thank you. I don't need anything else. Goodbye."), 'end_call');
+  assert.equal(classifyClosingIntent("I don't want anything else, bye."), 'end_call');
+  assert.equal(classifyClosingIntent("I don't have any more questions, thank you."), 'end_call');
+  assert.equal(classifyClosingIntent('Allah hafiz'), 'end_call');
+  assert.equal(classifyClosingIntent('No thanks, but tell me the breakfast time'), 'continue');
+  assert.equal(classifyClosingIntent('No thanks, but what is the breakfast time?'), 'continue');
+});
