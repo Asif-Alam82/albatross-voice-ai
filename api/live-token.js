@@ -21,8 +21,24 @@ const ALLOWED_VOICES = ['Aoede', 'Kore', 'Leda', 'Zephyr'];
 
 const TOOL_DECLARATIONS = [
   {
+    name: 'check_room_availability',
+    description: 'Perform a fresh real-time room availability and price check against the resort backend for exact dates, adults, children, room category, and number of rooms requested. Call on every availability question and right before create_booking.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        check_in: { type: 'STRING', description: 'Check-in date in YYYY-MM-DD format.' },
+        check_out: { type: 'STRING', description: 'Check-out date in YYYY-MM-DD format.' },
+        adults: { type: 'INTEGER', description: 'Number of adult guests (default 2).' },
+        children: { type: 'INTEGER', description: 'Number of child guests (default 0).' },
+        room_type: { type: 'STRING', description: 'Optional room category or slug: single, double, deluxe, suite, family, junior-suite, twin-room.' },
+        quantity: { type: 'INTEGER', description: 'Number of rooms requested (default 1).' }
+      },
+      required: ['check_in', 'check_out']
+    }
+  },
+  {
     name: 'check_availability',
-    description: 'Check live room availability and prices for given dates and number of guests, and display the matching suite cards in the chat UI.',
+    description: 'Legacy alias for check_room_availability. Prefer check_room_availability.',
     parameters: {
       type: 'OBJECT',
       properties: {

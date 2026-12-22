@@ -1768,13 +1768,13 @@
                 : `Thank you, sir! I've noted down your number ${check.phone}. May I please have your name to complete the booking?`;
             } else {
               const id = 'ALB-' + Math.random().toString(36).slice(2, 7).toUpperCase();
-              const unverifiedNote = availabilitySource === 'static' && draft.checkIn
+              const unverifiedNote = availabilitySource !== 'live'
                 ? (lang === 'bn' ? ' (রিসেপশন হোয়াটসঅ্যাপে লাইভ খালি রুম নিশ্চিত করবেন)' : ' (Reception will confirm live availability on WhatsApp)')
                 : '';
               const detailSummaryBn = `${draft.checkIn ? `, তারিখ ${stayLabel('bn')}` : ''}${draft.guests ? `, ${toBnDigits(draft.guests)} জন` : ''}`;
               const detailSummaryEn = `${draft.checkIn ? `, ${stayLabel('en')}` : ''}${draft.guests ? `, ${draft.guests} guests` : ''}`;
               const waText = encodeURIComponent(
-                `Assalamu Alaikum Albatross Resort!\nBooking Request ${id}\nGuest: ${draft.name || 'Guest'}\nPhone: ${check.phone}\nRoom: ${chosen.name}\nRate: BDT ${chosen.rate}/night${draft.checkIn ? `\nDates: ${stayLabel('en')}` : ''}${draft.guests ? `\nGuests: ${draft.guests}` : ''}${availabilitySource === 'static' && draft.checkIn ? '\nNote: Please verify live availability for these dates.' : ''}`
+                `Assalamu Alaikum Albatross Resort!\nBooking Request ${id}\nGuest: ${draft.name || 'Guest'}\nPhone: ${check.phone}\nRoom: ${chosen.name}\nRate: BDT ${chosen.rate}/night${draft.checkIn ? `\nDates: ${stayLabel('en')}` : ''}${draft.guests ? `\nGuests: ${draft.guests}` : ''}${availabilitySource !== 'live' ? '\nNote: Please verify live availability for these dates.' : ''}`
               );
               bookingObj = {
                 id,
@@ -1785,8 +1785,8 @@
               };
               draft = {};
               reply = lang === 'bn'
-                ? `জি স্যার, আমি আপনার সব তথ্য নোট করে নিয়েছি—নাম ${bookingObj.name}, নম্বর ${bookingObj.phone}, ${chosen.nameBn}${detailSummaryBn} (প্রতি রাত ${toBnDigits(chosen.rate)} টাকা)। আপনার বুকিং রিকোয়েস্ট নম্বর ${id}।${unverifiedNote} নিচের হোয়াটসঅ্যাপ বাটনে ট্যাপ করলেই বুকিং কনফার্ম হয়ে যাবে। আপনার জন্য অপেক্ষায় থাকলাম স্যার!`
-                : `Thank you, ${bookingObj.name}! I have noted down everything—your name ${bookingObj.name}, phone ${bookingObj.phone}, ${chosen.name}${detailSummaryEn} at ${chosen.rate.toLocaleString()} taka per night. Your booking request ${id} is logged.${unverifiedNote} Just tap Confirm on WhatsApp below to complete your booking, and we'll be waiting to welcome you, sir!`;
+                ? `জি স্যার, আমি আপনার সব তথ্য নোট করে নিয়েছি—নাম ${bookingObj.name}, নম্বর ${bookingObj.phone}, ${chosen.nameBn}${detailSummaryBn} (প্রতি রাত ${toBnDigits(chosen.rate)} টাকা)। আপনার বুকিং রিকোয়েস্ট নম্বর ${id}।${unverifiedNote} আপনার বুকিং অনুরোধটি পাঠানো হবে। রিসোর্টের রিসেপশন থেকে নিশ্চিত করার পরই আপনার বুকিং কনফার্ম হবে।`
+                : `Thank you, ${bookingObj.name}! I have noted down everything—your name ${bookingObj.name}, phone ${bookingObj.phone}, ${chosen.name}${detailSummaryEn} at ${chosen.rate.toLocaleString()} taka per night. Your booking request ${id} is logged.${unverifiedNote} Your booking request will be submitted. Your reservation will only be confirmed after reception verifies and approves it.`;
             }
           }
           // 10. Start booking flow
@@ -1795,15 +1795,15 @@
             draft.room = top;
             draft.awaitingBooking = true;
             showSuites = matched;
-            const availPhraseBn = availabilitySource === 'static' && draft.checkIn
-              ? `${stayLabel('bn')} লাইভ অ্যাভেইলেবিলিটি এই মুহূর্তে যাচাই করা যায়নি, তবে আমাদের `
+            const availPhraseBn = availabilitySource !== 'live'
+              ? `${draft.checkIn ? stayLabel('bn') + ' ' : ''}লাইভ অ্যাভেইলেবিলিটি এই মুহূর্তে যাচাই করা যায়নি, দয়া করে রিসেপশনে নিশ্চিত করবেন; তবে আমাদের `
               : `${draft.checkIn ? stayLabel('bn') + ' ' : ''}আমাদের `;
-            const availPhraseEn = availabilitySource === 'static' && draft.checkIn
-              ? `I couldn't verify live availability ${stayLabel('en')}, so please confirm with reception on WhatsApp. Our `
+            const availPhraseEn = availabilitySource !== 'live'
+              ? `I couldn't verify live availability${draft.checkIn ? ' ' + stayLabel('en') : ''}, so please confirm with reception on WhatsApp. Our `
               : `Our `;
             reply = lang === 'bn'
               ? `জি স্যার, অবশ্যই! খুব ভালো সিদ্ধান্ত! ${availPhraseBn}${top.nameBn} এর রেট প্রতি রাত ${toBnDigits(top.rate)} টাকা। স্যার, আপনার নাম আর ফোন বা হোয়াটসঅ্যাপ নম্বরটা একটু বলবেন?`
-              : `Wonderful choice, sir! ${availPhraseEn}${top.name} rate is ${top.rate.toLocaleString()} taka per night${availabilitySource === 'static' && draft.checkIn ? '' : (draft.checkIn ? ' and is available ' + stayLabel('en') : '')}. May I have your name and your phone or WhatsApp number, please?`;
+              : `Wonderful choice, sir! ${availPhraseEn}${top.name} rate is ${top.rate.toLocaleString()} taka per night${availabilitySource !== 'live' ? '' : (draft.checkIn ? ' and is available ' + stayLabel('en') : '')}. May I have your name and your phone or WhatsApp number, please?`;
           }
           // 11. Room availability / prices / recommendations
           else if (answeringAc || stay || guestsAsked || /room|suite|availab|price|rate|cost|stay|night|vip|deluxe|couple|family|ache|ase|hobe|tarikh|রুম|স্যুট|খালি|ভাড়া|দাম|কত|থাক|হবে|তারিখ|ফ্যামিলি|পরিবার|রাত|কাপল/i.test(lower)) {
@@ -1819,18 +1819,18 @@
             showSuites = list;
             draft.room = top;
             const when = draft.checkIn ? stayLabel(lang) : '';
-            const isStaticDate = !!(draft.checkIn && availabilitySource === 'static');
+            const isUnverifiedLive = availabilitySource !== 'live';
             let askBn, askEn;
             // AC / Non-AC preface (all Albatross rooms are air-conditioned)
             const acBn = draft.acPref === 'ac' && answeringAc ? 'জি স্যার, খুব ভালো! আমাদের সব রুমই এসি রুম। '
               : draft.acPref === 'nonac' && answeringAc ? 'স্যার, আমাদের সব রুমই এসি রুম, নন-এসি রুম নেই। তবে কম খরচে এসি রুম আছে স্যার! ' : '';
             const acEn = draft.acPref === 'ac' && answeringAc ? 'Wonderful, sir! All our rooms are air-conditioned. '
               : draft.acPref === 'nonac' && answeringAc ? "Sir, all our rooms are air-conditioned, we don't have non-AC rooms. But we do have very affordable AC rooms! " : '';
-            if (isStaticDate) {
-              // P0-2: Never confirm fake availability for dates outside the live/snapshot window
+            if (isUnverifiedLive) {
+              // Strict live guard: NEVER claim availability from snapshot or STATIC_ROOMS
               reply = lang === 'bn'
-                ? `স্যার, ${when} লাইভ রুম অ্যাভেইলেবিলিটি এই মুহূর্তে যাচাই করা যায়নি। দয়া করে আমাদের রিসেপশনে +8801715900807 নম্বরে হোয়াটসঅ্যাপ বা কল করে নিশ্চিত হোন। তবে আমাদের স্ট্যান্ডার্ড রেট অনুযায়ী ${top.nameBn} প্রতি রাত ${toBnDigits(top.rate)} টাকা।`
-                : `Sir, I couldn't verify live room availability ${when}. Please confirm with our reception on WhatsApp or call +8801715900807. For reference, our standard rate for the ${top.name} is ${top.rate.toLocaleString()} taka per night.`;
+                ? `স্যার, ${when ? when + ' ' : ''}লাইভ রুম অ্যাভেইলেবিলিটি এই মুহূর্তে যাচাই করা যায়নি। দয়া করে আমাদের রিসেপশনে +8801715900807 নম্বরে হোয়াটসঅ্যাপ বা কল করে নিশ্চিত হোন।`
+                : `Sir, I couldn't verify live room availability${when ? ' ' + when : ''} right now. Please contact our reception at +8801715900807 to confirm availability.`;
             } else if (draft.checkIn && !draft.acPref && !answeringAc && !requestedSoldOut) {
               // First ask what type of room: AC or Non-AC
               draft.askedAc = true;
@@ -2573,36 +2573,86 @@
             const args = fc.args || {};
             let result = {};
             try {
-              if (fc.name === 'check_availability') {
-                const checkIn = args.checkIn ? new Date(args.checkIn + 'T00:00:00') : null;
-                const checkOut = args.checkOut ? new Date(args.checkOut + 'T00:00:00') : (checkIn ? new Date(checkIn.getTime() + 86400000) : null);
-                const guests = args.guests ? Number(args.guests) : 2;
-                await fetchLivePortalRooms(guests, checkIn, checkOut);
-                if (soldOut || !ROOMS.length) {
-                  result = { available: false, source: availabilitySource, message: 'Fully booked for those dates. Say exact sold-out phrase.' };
-                  addSuitesCard([]);
-                } else if (checkIn && availabilitySource === 'static') {
-                  // P0-2: Never confirm fake availability for dates outside live/snapshot window
-                  let list = [...ROOMS];
-                  if (args.preferBudget) list.sort((a, b) => a.rate - b.rate);
-                  addSuitesCard(list);
-                  result = {
-                    available: null,
-                    source: 'static',
-                    message: 'Live availability could not be verified for these dates. Do NOT confirm availability; ask guest to confirm on WhatsApp (+8801715900807).',
-                    standardRates: list.slice(0, 5).map(r => ({ slug: r.id, name: r.name, nameBn: r.nameBn, rateBdt: r.rate, maxGuests: r.maxGuests }))
-                  };
+              if (fc.name === 'check_room_availability' || fc.name === 'check_availability') {
+                const rawCi = args.check_in || args.checkIn || '';
+                const rawCo = args.check_out || args.checkOut || '';
+                const adults = Number(args.adults || args.guests || 2);
+                const children = Number(args.children || 0);
+                const roomType = args.room_type || args.roomType || '';
+                const quantity = Math.max(1, Number(args.quantity || 1));
+                const checkIn = rawCi ? new Date(rawCi + 'T00:00:00') : null;
+                const checkOut = rawCo ? new Date(rawCo + 'T00:00:00') : (checkIn ? new Date(checkIn.getTime() + 86400000) : null);
+                const guests = adults + children;
+
+                if (fc.name === 'check_room_availability') {
+                  const params = new URLSearchParams({
+                    adults: String(adults),
+                    children: String(children),
+                    quantity: String(quantity)
+                  });
+                  if (rawCi) params.set('check_in', rawCi);
+                  if (rawCo) params.set('check_out', rawCo);
+                  if (roomType) params.set('room_type', roomType);
+                  try {
+                    const pr = await fetch(`https://albatross-voice-ai.vercel.app/api/availability?${params.toString()}`, { cache: 'no-store' });
+                    const pdata = await pr.json();
+                    if (pr.ok && pdata && pdata.ok) {
+                      availabilitySource = 'live';
+                      const list = (pdata.rooms || []).map(r => {
+                        const base = STATIC_ROOMS.find(x => x.id === r.slug) || {};
+                        return {
+                          id: r.slug,
+                          name: r.display_name || base.name,
+                          nameBn: r.name_bn || base.nameBn || r.display_name,
+                          beds: base.beds || '1 king bed',
+                          bedsBn: base.bedsBn || '১টি কিং বেড',
+                          maxGuests: Number(r.max_capacity || base.maxGuests || 2),
+                          rate: Number(r.price || 0),
+                          units: Number(r.available_rooms || 0)
+                        };
+                      });
+                      ROOMS = list;
+                      addSuitesCard(list);
+                      result = pdata;
+                    } else {
+                      availabilitySource = 'unavailable';
+                      result = {
+                        available: null,
+                        source: 'unavailable',
+                        message: pdata?.message || 'Live availability could not be verified. Reception must confirm at +8801715900807.'
+                      };
+                    }
+                  } catch {
+                    availabilitySource = 'unavailable';
+                    result = {
+                      available: null,
+                      source: 'unavailable',
+                      message: 'Live availability could not be verified right now. Please tell the guest that reception must confirm at +8801715900807.'
+                    };
+                  }
                 } else {
-                  let list = [...ROOMS];
-                  if (args.preferBudget) list.sort((a, b) => a.rate - b.rate);
-                  const fit = list.filter(r => r.maxGuests >= guests);
-                  if (fit.length) list = fit;
-                  addSuitesCard(list);
-                  result = {
-                    available: true,
-                    source: availabilitySource,
-                    rooms: list.slice(0, 5).map(r => ({ slug: r.id, name: r.name, nameBn: r.nameBn, rateBdt: r.rate, maxGuests: r.maxGuests, beds: r.beds, available: r.units }))
-                  };
+                  await fetchLivePortalRooms(guests, checkIn, checkOut);
+                  if (soldOut || !ROOMS.length) {
+                    result = { available: false, source: availabilitySource, message: 'Fully booked for those dates. Say exact sold-out phrase.' };
+                    addSuitesCard([]);
+                  } else if (availabilitySource !== 'live') {
+                    result = {
+                      available: null,
+                      source: 'unavailable',
+                      message: 'Live availability could not be verified for these dates. Tell the guest that reception must confirm at +8801715900807.'
+                    };
+                  } else {
+                    let list = [...ROOMS];
+                    if (args.preferBudget) list.sort((a, b) => a.rate - b.rate);
+                    const fit = list.filter(r => r.maxGuests >= guests);
+                    if (fit.length) list = fit;
+                    addSuitesCard(list);
+                    result = {
+                      available: true,
+                      source: availabilitySource,
+                      rooms: list.slice(0, 5).map(r => ({ slug: r.id, name: r.name, nameBn: r.nameBn, rateBdt: r.rate, maxGuests: r.maxGuests, beds: r.beds, available: r.units }))
+                    };
+                  }
                 }
               } else if (fc.name === 'show_directions') {
                 addDirectionsCard(args.lang === 'en' ? 'en' : 'bn');
@@ -2628,12 +2678,18 @@
                   const check = validateBookingInput({ phone: args.phone, checkIn, checkOut, guests, room: chosen });
                   if (!check.ok) {
                     result = { ok: false, error: check.reason, message: check.message };
-                  } else if (availabilitySource !== 'static' && Number(chosen.units) <= 0) {
+                  } else if (availabilitySource !== 'live') {
+                    result = {
+                      ok: false,
+                      error: 'availability_unverified',
+                      message: 'Live availability could not be verified right now. Do NOT show a booking confirmation; ask the guest to contact reception at +8801715900807.'
+                    };
+                  } else if (Number(chosen.units) <= 0) {
                     result = { ok: false, error: 'sold_out', message: 'That room is now sold out for those dates.' };
                   } else {
                     const id = 'ALB-' + Math.random().toString(36).slice(2, 7).toUpperCase();
                     const waText = encodeURIComponent(
-                      `Assalamu Alaikum Albatross Resort!\nBooking Request ${id}\nGuest: ${args.guestName}\nPhone: ${check.phone}\nRoom: ${chosen.name}\nRate: BDT ${chosen.rate}/night${args.checkIn ? `\nDates: ${args.checkIn}${args.checkOut ? ' to ' + args.checkOut : ''}` : ''}${guests ? `\nGuests: ${guests}` : ''}${availabilitySource === 'static' && checkIn ? '\nNote: Please verify live availability for these dates.' : ''}`
+                      `Assalamu Alaikum Albatross Resort!\nBooking Request ${id}\nGuest: ${args.guestName}\nPhone: ${check.phone}\nRoom: ${chosen.name}\nRate: BDT ${chosen.rate}/night${args.checkIn ? `\nDates: ${args.checkIn}${args.checkOut ? ' to ' + args.checkOut : ''}` : ''}${guests ? `\nGuests: ${guests}` : ''}`
                     );
                     const bookingObj = {
                       id,
