@@ -470,8 +470,8 @@ test('21. Regression: real live transcript "না, ঠিক আছে।" + ex
   assert.equal(cc.state, 'ENDED');
 });
 
-test('22. Closing silence timeout defaults to 60s and fires when guest stays silent in CLOSING', async () => {
-  assert.equal(CLOSING_SILENCE_TIMEOUT_MS, 60_000);
+test('22. Closing silence timeout defaults to 15s and fires when guest stays silent in CLOSING', async () => {
+  assert.equal(CLOSING_SILENCE_TIMEOUT_MS, 15_000);
   let timedOut = 0;
   const cc = new CallClosingMachine({
     closingTimeoutMs: 25,
@@ -529,4 +529,22 @@ test('23. Closing silence timeout cancels immediately on guest speech, tool call
   const htmlSrc = fs.readFileSync('docs/index.html', 'utf8');
   assert.ok(htmlSrc.includes('onClosingSilenceTimeout'));
   assert.ok(htmlSrc.includes('startClosingSilenceTimer'));
+});
+
+test('24. isClosingQuestionText matches natural paraphrases and never matches initial greeting', () => {
+  assert.equal(isClosingQuestionText('স্যার, আপনার কি আর কিছু জানতে চান?'), true);
+  assert.equal(isClosingQuestionText('স্যার, আর কিছু লাগবে?'), true);
+  assert.equal(isClosingQuestionText('আর কোনো প্রশ্ন আছে?'), true);
+  assert.equal(isClosingQuestionText('Is there anything else I can help you with today?'), true);
+  assert.equal(isClosingQuestionText('Any other questions?'), true);
+
+  // Initial greetings MUST NOT trigger CLOSING state
+  assert.equal(
+    isClosingQuestionText('আসসালামু আলাইকুম! অ্যালবাট্রস রিসোর্টে আপনাকে আন্তরিক স্বাগতম। স্যার, বলুন, আমি আপনাকে কীভাবে সাহায্য করতে পারি?'),
+    false
+  );
+  assert.equal(
+    isClosingQuestionText('Assalamu Alaikum. Welcome to Albatross Resort. Sir, how may I help you?'),
+    false
+  );
 });

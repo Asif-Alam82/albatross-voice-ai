@@ -2460,7 +2460,7 @@
                 if (liveWs && liveWs.readyState === 1) {
                   liveWs.send(JSON.stringify({
                     realtimeInput: {
-                      text: `The guest has been silent for 1 minute after you asked if they need anything else. Say this exact final goodbye once and nothing else: "${goodbyeText}"`
+                      text: `The guest has been silent for 15 seconds after you asked if they need anything else. Say this exact final goodbye once and nothing else: "${goodbyeText}"`
                     }
                   }));
                 } else {
@@ -2559,7 +2559,11 @@
                 return;
               }
               if (cc && cc.state === 'CLOSING') {
-                cc.startClosingSilenceTimer();
+                const armed = cc.startClosingSilenceTimer();
+                if (armed) {
+                  setState('listening', lastLang === 'bn' ? 'শুনছি… (১৫ সেকেন্ডে কল শেষ হবে)' : 'Listening… (auto-ends in 15s if silent)');
+                  return;
+                }
               }
               setState('listening', lastLang === 'bn' ? applyTitle('শুনছি… বলুন স্যার') : applyTitle('Listening… go ahead, sir'));
             }
@@ -3027,7 +3031,8 @@
               if (!liveInBuf) lastLiveGuestUtterance = '';
               liveInBuf += sc.inputTranscription.text;
               const ccIn = ensureCallClosing();
-              if (ccIn) {
+              const hasRealWords = /[a-zA-Z\u0980-\u09FF]{2,}/.test(liveInBuf);
+              if (ccIn && hasRealWords) {
                 ccIn.setUserSpeaking(true);
                 const intentCheck = window.albatrossVoiceEngine?.classifyClosingIntent;
                 if (intentCheck && (ccIn.state === 'CLOSING' || ccIn.state === 'GOODBYE_PLAYING')) {
@@ -3098,7 +3103,11 @@
               if (!liveSources.length && liveActive) {
                 liveSpeaking = false;
                 if (ccEnd && ccEnd.state === 'CLOSING') {
-                  ccEnd.startClosingSilenceTimer();
+                  const armed = ccEnd.startClosingSilenceTimer();
+                  if (armed) {
+                    setState('listening', lastLang === 'bn' ? 'শুনছি… (১৫ সেকেন্ডে কল শেষ হবে)' : 'Listening… (auto-ends in 15s if silent)');
+                    return;
+                  }
                 }
                 setState('listening', lastLang === 'bn' ? applyTitle('শুনছি… বলুন স্যার') : applyTitle('Listening… go ahead, sir'));
               }
@@ -3373,7 +3382,7 @@
         isClosingQuestionText,
         isGoodbyeMessageText,
         getGoodbyeMessage
-      } from './voice/index.js?v=closing3';
+      } from './voice/index.js?v=closing4';
 
       const orb = document.getElementById('orb');
       const liveStatus = document.getElementById('live-status');

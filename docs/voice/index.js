@@ -22,4 +22,4 @@ export {
   GOODBYE_MESSAGE_BN,
   GOODBYE_MESSAGE_EN,
   CLOSING_SILENCE_TIMEOUT_MS
-} from './callClosing.js?v=closing3';
+} from './callClosing.js?v=closing4';

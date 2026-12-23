@@ -84,7 +84,7 @@ export function classifyClosingIntent(rawText) {
 export function isClosingQuestionText(text) {
   const s = String(text || '').toLowerCase();
   if (!s) return false;
-  return /আর কিছু জানার আছে|আর কোনোভাবে সাহায্য করতে পারি|anything else you'?d like to know|anything else i can help|anything more i can help|anything else needed/.test(
+  return /আর কিছু জানার আছে|আর কিছু জানতে চান|আর কিছু লাগবে|আর কিছু সাহায্য করতে পারি|আর কোনোভাবে সাহায্য করতে পারি|আর কোনো সাহায্য লাগবে|আর কোনো প্রশ্ন আছে|অন্য কোনো সাহায্য|anything else you'?d like to know|anything else i can help|anything more i can help|anything else needed|anything else for you|anything else today|any other questions|how else may i help|how else can i help/.test(
     s
   );
 }
@@ -123,7 +123,7 @@ export function getClosingQuestion(lang) {
   return lang === 'en' ? CLOSING_QUESTION_EN : CLOSING_QUESTION_BN;
 }
 
-export const CLOSING_SILENCE_TIMEOUT_MS = 60_000;
+export const CLOSING_SILENCE_TIMEOUT_MS = 15_000;
 
 export class CallClosingMachine {
   /**
