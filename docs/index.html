@@ -2883,24 +2883,27 @@
           startBtn.textContent = 'End Voice Call';
           setState('listening', 'Connecting real-time human voice…');
 
-          const tr = await fetch(LIVE_TOKEN_URL, {
+          // Create & resume AudioContexts synchronously inside the tap gesture so Android Chrome / iOS Safari never leave them suspended
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          liveOutCtx = new AudioCtx({ sampleRate: 24000 });
+          if (liveOutCtx.state === 'suspended') liveOutCtx.resume().catch(() => {});
+          liveInCtx = new AudioCtx();
+          if (liveInCtx.state === 'suspended') liveInCtx.resume().catch(() => {});
+
+          // Fetch ephemeral token and open microphone in parallel to cut startup delay
+          const tokenPromise = fetch(LIVE_TOKEN_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ model: selectedLiveModel, voice: selectedLiveVoice }),
             cache: 'no-store'
+          }).then(async (tr) => {
+            if (!tr.ok) throw new Error('token-' + tr.status);
+            const json = await tr.json();
+            if (!json || !json.token) throw new Error('no-token');
+            return json.token;
           });
-          if (!tr.ok) throw new Error('token-' + tr.status);
-          const { token } = await tr.json();
-          if (!token) throw new Error('no-token');
 
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          liveOutCtx = new AudioCtx({ sampleRate: 24000 });
-          if (liveOutCtx.state === 'suspended') liveOutCtx.resume().catch(() => {});
-          // Create & resume input AudioContext inside the tap gesture so Android Chrome never keeps it suspended
-          liveInCtx = new AudioCtx();
-          if (liveInCtx.state === 'suspended') liveInCtx.resume().catch(() => {});
-
-          liveStream = await navigator.mediaDevices.getUserMedia({
+          const micPromise = navigator.mediaDevices.getUserMedia({
             audio: {
               echoCancellation: true,
               noiseSuppression: noiseFilterEnabled,
@@ -2908,6 +2911,14 @@
               channelCount: 1
             }
           });
+
+          let token;
+          try {
+            [token, liveStream] = await Promise.all([tokenPromise, micPromise]);
+          } catch (err) {
+            stopGeminiLiveCall();
+            throw err;
+          }
 
           const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(token)}`;
           const ws = new WebSocket(wsUrl);
@@ -2957,8 +2968,8 @@
                     for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
                     const rms = Math.sqrt(sum / input.length);
                     const nowMs = Date.now();
-                    if (rms < noiseFloor * 1.8) noiseFloor = noiseFloor * 0.95 + rms * 0.05;
-                    const openThresh = Math.max(0.004, noiseFloor * 2.0);
+                    if (rms < noiseFloor * 1.8) noiseFloor = Math.min(0.008, noiseFloor * 0.95 + rms * 0.05);
+                    const openThresh = Math.max(0.004, Math.min(0.016, noiseFloor * 2.0));
                     if (rms >= openThresh) {
                       if (!gateWasOpen) perfStart('live-' + selectedLiveModel);
                       gateOpenUntil = nowMs + 280;
@@ -2991,6 +3002,12 @@
                 silentGain.connect(liveInCtx.destination);
               } catch (err) {
                 console.warn('Mic stream failed:', err);
+                stopGeminiLiveCall();
+                callActive = false;
+                startBtn.classList.remove('active');
+                startBtn.textContent = 'Start Voice Call';
+                setState('idle', 'Microphone error — tap Start Voice Call to retry');
+                return;
               }
 
               // Greeting first on every single call
